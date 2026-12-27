@@ -1,5 +1,6 @@
 set(dependencies freertos esp_system)
 if(IDF_TARGET STREQUAL "esp32s3")
-    list(APPEND dependencies panel touch vedirect)
+    list(APPEND dependencies panel touch vedirect esp_adc esp_driver_gpio esp_timer)
+    set(switch_source switches.c)
 endif()
-idf_component_register(SRCS "main.c" INCLUDE_DIRS "." REQUIRES ${dependencies})
+idf_component_register(SRCS "main.c" ${switch_source} INCLUDE_DIRS "." REQUIRES ${dependencies})

@@ -8,6 +8,7 @@
 #if CONFIG_IDF_TARGET_ESP32S3
 #include "board_s3.h"
 #include "panel.h"
+#include "switches.h"
 #include "touch.h"
 /* Run the sole display writer after input and UART startup. Ignore unused
    because board pins are fixed. Signal the waiting main task supplied as
@@ -49,6 +50,8 @@ void app_main(void) {
   /* Identify the writer in task listings for stack measurements. */
   static const char name[] = "display";
   /* Allocate the queue first so the reader can publish during startup. */
+  /* Start sampling before the display so early switch changes are captured. */
+  switches_start();
   panel_init_readings();
   ve_start(VE_RX, panel_publish);
   /* Configure interrupts before the sampler can wait for them. */
