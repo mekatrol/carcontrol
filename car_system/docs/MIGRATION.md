@@ -14,7 +14,7 @@
 | 3. Touch | Complete | S3 build and host checks passed. Touch works on the board |
 | 4. VE.Direct | Complete | Synthetic replay passed. Captured frames and wiring pending |
 | 5. Menu subsystem | Complete | Menu operation confirmed. Host checks passed for taps, holds, colour changes and timeouts |
-| 6. FreeRTOS tasks and watchdog | Planned | Check responsiveness, stack usage and watchdog resets under load |
+| 6. FreeRTOS tasks and watchdog | Complete | S3 and C6 builds and host replay passed. Hardware load and reset checks pending |
 | 7. Deployment and CAN | Planned | Verify role-specific builds, two publishers on one bus and recovery after disconnects |
 
 ## 1. Display bring-up — complete
@@ -111,6 +111,15 @@ touch and navigation, and both menus timed out to home.
 
 ## 6. FreeRTOS tasks and watchdog
 
+On S3 the touch reader runs at priority 3 and queues up to 16 timestamped
+edges. The VE.Direct reader runs at priority 2 and publishes the latest
+sample. The display task runs at priority 1 and owns menu timing and SPI.
+Each worker has 4096 bytes of stack and can run on either core.
+
+After the display signals SPI readiness, main runs at priority 0. On both
+targets the watchdog monitors main and each idle task. Main feeds every
+second. A five-second timeout triggers panic and reboot.
+
 Review all background work in app_main and the components. Move touch
 processing, menu timing, display updates and any other ongoing work into
 FreeRTOS tasks where needed. Reuse existing tasks, including the VE.Direct
@@ -134,6 +143,10 @@ work monopolises a core, the missed feed or idle check must trigger a
 board reset. See the [ESP-IDF watchdog guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/system/wdts.html).
 
 ### Verify
+
+Record the minimum unused stack in bytes with uxTaskGetStackHighWaterMark
+on each task during the load test. Check the touch, vedirect, display and
+main tasks on S3 and main on C6.
 
 Run continuous UART traffic, repeated touches and redraws together.
 Check for missed input, stack headroom and unexpected resets. On a test

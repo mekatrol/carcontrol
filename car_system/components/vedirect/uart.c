@@ -13,8 +13,8 @@ enum {
     CHUNK = 128,
     /* Reserve 4096 stack bytes for parsing and publication. */
     STACK = 4096,
-    /* Priority 1 runs above the idle task at priority 0 to drain incoming bytes. */
-    PRIORITY = 1,
+    /* Priority 2 preempts rendering to drain incoming bytes before overflow. */
+    PRIORITY = 2,
 };
 
 /* Name the receiver in FreeRTOS task listings so serial stalls can be traced. */

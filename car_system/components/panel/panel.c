@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_attr.h"
+#include <stdlib.h>
 
 enum {
     /* Both axes span 240 pixels on this square controller memory. */
@@ -138,14 +139,67 @@ static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen, 
 /* Keep one latest reading so rendering never blocks the serial reader. */
 static QueueHandle_t readings;
 
+/* Keep edges in order so a short tap survives a full screen transfer. */
+static QueueHandle_t edges;
+
+/* Carry the original sampling time across the display task boundary. */
+typedef struct {
+    /* Stable contact and pixel coordinates for the menu hit test. */
+    touch_event_t event;
+    /* Monotonic milliseconds at detection so drawing cannot lengthen a tap. */
+    int64_t time_ms;
+} timed_edge_t;
+
+/* Sample the initialized controller indefinitely on the sole input task.
+   Ignore unused because the controller and queue have static lifetime.
+   Retry expired waits and block on a full queue to preserve edge order. */
+static void sample_touch(void *unused)
+{
+    for (;;) {
+        /* Reuse the longest frame interval to sleep between interrupts. */
+        timed_edge_t edge;
+        if (touch_wait(FRAME_MS, &edge.event)) {
+            /* Capture the time before any wait for space during drawing. */
+            edge.time_ms = esp_timer_get_time() / US_PER_MS;
+            xQueueSend(edges, &edge, portMAX_DELAY);
+        }
+    }
+}
+
+/* Start sampling once after touch setup and before launching the display.
+   Return when the task exists or abort if storage or creation fails. */
+void panel_start_input(void)
+{
+    enum {
+        /* Buffer eight taps across a slow redraw to retain both edges. */
+        EDGE_COUNT = 16,
+        /* Reserve 4096 bytes for I2C calls and the debounce filter. */
+        INPUT_STACK = 4096,
+        /* Priority 3 serves short contacts before UART and display work. */
+        INPUT_PRIORITY = 3,
+    };
+    /* Identify the sampler in task listings for stack measurements. */
+    static const char name[] = "touch";
+    /* Allocate before scheduling because the sampler may run immediately. */
+    edges = xQueueCreate(EDGE_COUNT, sizeof(timed_edge_t));
+    if (!edges || xTaskCreate(sample_touch, name, INPUT_STACK, NULL,
+                              INPUT_PRIORITY, NULL) != pdPASS) {
+        /* Stop startup because the menu requires a working input path. */
+        abort();
+    }
+}
+
 /* Create the shared reading queue once before starting the serial task.
    Reserve one complete sample so a fast producer can replace old data
-   without waiting for a frame. Assert allocation success because the display
+   without waiting for a frame. Abort on allocation failure because the display
    requires a valid queue even while it shows demo readings. */
 void panel_init_readings(void) {
     /* Allocate one slot before starting UART so the first sample is retained. */
     readings = xQueueCreate(1, sizeof(ve_sample_t));
-    configASSERT(readings);
+    if (!readings) {
+        /* Stop startup because publishing requires allocated storage. */
+        abort();
+    }
 }
 
 /* Accept a validated sample by value on the serial task. Overwrite the
@@ -161,11 +215,12 @@ void panel_publish(ve_sample_t sample) {
 
 /* Own the display for the lifetime of the calling task after queue and touch
    setup. Use GPIO numbers light for backlight, dc for data selection, cs for
-   chip select, clock and data for SPI and reset for controller reset. Keep
+   chip select, clock and data for SPI and reset for controller reset. Notify
+   the waiting main task supervisor after SPI setup so supervision can begin. Keep
    the backlight dark until the first frame. Select live or demo readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. */
-void panel_run(int light, int dc, int cs, int clock, int data, int reset)
+void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor)
 {
     /* Configure the control lines separately from the SPI peripheral so
        the backlight stays off while reset clears the display memory. */
@@ -200,6 +255,8 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset)
     };
     spi_device_handle_t device;
     ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &config, &device));
+    /* Release main after setup so supervision starts with a usable display. */
+    xTaskNotifyGive(supervisor);
     initialize(device, dc);
     /* Cycle through the endpoints, a shorter reading and both color
        boundaries so the display can be checked without a shunt. */
@@ -236,10 +293,13 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset)
         ESP_ERROR_CHECK(gpio_set_level(light, 1));
 
         /* Wake early on either stable edge so taps do not wait for redraws. */
-        touch_event_t event;
-        bool changed = touch_wait(menu.page == HOME ? FRAME_MS : MENU_MS, &event);
+        timed_edge_t edge;
+        int wait_ms = menu.page == HOME ? FRAME_MS : MENU_MS;
+        bool changed = xQueueReceive(edges, &edge, pdMS_TO_TICKS(wait_ms)) == pdTRUE;
+        /* Use detection time for queued contacts and current time for ticks
+           so a pending release can still complete a short tap. */
         now = esp_timer_get_time() / US_PER_MS;
-        menu_update(&menu, changed ? &event : NULL, now);
+        menu_update(&menu, changed ? &edge.event : NULL, changed ? edge.time_ms : now);
         /* Advance on elapsed time so taps cannot accelerate the demo. */
         if (now >= next_sample) {
             index = (index + 1) % sample_count;

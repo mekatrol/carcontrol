@@ -1,4 +1,4 @@
-set(dependencies freertos)
+set(dependencies freertos esp_system)
 if(IDF_TARGET STREQUAL "esp32s3")
     list(APPEND dependencies panel touch vedirect)
 endif()
