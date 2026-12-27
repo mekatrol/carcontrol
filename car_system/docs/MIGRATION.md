@@ -1,5 +1,9 @@
 # Migration from status_display
 
+## 0. Rules
+- c code only, no c++ classess
+- avoid using 3rd party libriaries, this should be bare bones firmware (except for needed esp-idf framework)
+
 ## 1. Display bring-up — complete
 
 The S3 board profile uses the Waveshare ESP32-S3-Touch-LCD-1.28 pinout
