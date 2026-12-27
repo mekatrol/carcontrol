@@ -24,6 +24,9 @@ void app_main(void)
 {
 #if CONFIG_IDF_TARGET_ESP32S3
     /* Exercise the local screen before connecting any external sensors. */
+    /* Feed validated readings to the display while the demo runs at startup. */
+    panel_init_readings();
+    ve_start(VE_RX, VE_TX, panel_publish);
     touch_start(TOUCH_SDA, TOUCH_SCL, TOUCH_RESET, TOUCH_IRQ);
     panel_test(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET, touch_wait);
 #else

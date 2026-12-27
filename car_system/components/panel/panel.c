@@ -1,3 +1,6 @@
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "panel.h"
 #include "dashboard.h"
 #include <limits.h>
 #include "panel.h"
@@ -113,6 +116,22 @@ static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen)
     }
 }
 
+/* Keep one latest reading so rendering never blocks the serial reader. */
+static QueueHandle_t readings;
+
+void panel_init_readings(void) {
+    /* Allocate one slot before starting UART so the first sample is retained. */
+    readings = xQueueCreate(1, sizeof(ve_sample_t));
+    configASSERT(readings);
+}
+
+void panel_publish(ve_sample_t sample) {
+    /* Replace stale data atomically to keep all three measurements together. */
+    if (readings) {
+        xQueueOverwrite(readings, &sample);
+    }
+}
+
 void panel_test(int light, int dc, int cs, int clock, int data, int reset, bool (*wait_frame)(int))
 {
     /* Configure the control lines separately from the SPI peripheral so
@@ -162,7 +181,13 @@ void panel_test(int light, int dc, int cs, int clock, int data, int reset, bool 
         for (size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); i++) {
             /* Prepare text once per frame to avoid formatting on each row. */
             dashboard_t screen;
-            dashboard_prepare(&screen, samples[i][0], samples[i][1], samples[i][2]);
+            /* Switch from demo readings once the first complete sample arrives. */
+            ve_sample_t live;
+            if (xQueuePeek(readings, &live, 0) == pdTRUE) {
+                dashboard_prepare(&screen, live.charge, live.current, live.voltage);
+            } else {
+                dashboard_prepare(&screen, samples[i][0], samples[i][1], samples[i][2]);
+            }
             draw(device, dc, &screen);
             /* Reveal the first complete frame after reset to hide stale pixels. */
             ESP_ERROR_CHECK(gpio_set_level(light, 1));

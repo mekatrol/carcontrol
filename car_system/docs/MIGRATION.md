@@ -11,7 +11,7 @@
 | 1. Display bring-up | Complete | Solid colors and orientation passed on hardware |
 | 2. Dashboard | Complete | Host checks passed. Five-frame comparison pending |
 | 3. Touch | Complete | S3 build and host checks passed. Touch works on the board |
-| 4. VE.Direct | Next | Confirm wiring before connecting the shunt |
+| 4. VE.Direct | Implemented | Synthetic replay passed. Captured frames and wiring pending |
 | 5. Deployment and CAN | Planned | See phase 5 for build and bus checks |
 
 ## 1. Display bring-up — complete
@@ -44,6 +44,12 @@ The S3 build and host checks for bouncing, held and repeated contacts passed.
 Touch operation was confirmed on the physical board.
 
 ## 4. VE.Direct
+
+UART1 uses 19200 baud, 8N1 with RX 18 and TX 17 in the S3 profile. The
+parser publishes V, I and SOC together after the byte sum passes modulo 256.
+The dashboard switches from demo to the latest validated sample at redraw.
+Host replay in tests/vedirect.c passed every split, corruption and overflow
+recovery using synthetic data. Confirm wiring and replay a real capture.
 
 Separate the C parser from UART access. Review VeDirect.cpp, CircularBuffer.cpp
 and StateData.h for field units and update rules. Replay captured frames with

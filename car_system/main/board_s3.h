@@ -22,4 +22,8 @@ enum {
     TOUCH_RESET = 13,
     /* GPIO5 signals new reports so idle reads can sleep. */
     TOUCH_IRQ = 5,
+    /* GPIO18 receives shunt text on UART1. */
+    VE_RX = 18,
+    /* GPIO17 routes UART1 transmit for the original connection. */
+    VE_TX = 17,
 };
