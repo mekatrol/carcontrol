@@ -25,7 +25,7 @@ RGB565 rows through a reusable DMA buffer. The physical display passed
 the solid-color and orientation tests. A one-pixel circular outline sits
 four pixels inside the edge so the round screen shows the full ring.
 
-## 2. Draw the dashboard — implemented, physical comparison pending
+## 2. Draw the dashboard — complete
 
 The S3 cycles through five fixed readings every three seconds. The C renderer
 uses the original clockwise arc, thresholds, bitmap glyphs and centered labels.
@@ -43,7 +43,7 @@ rearms the next press. Both transitions require 50 ms of stability.
 The S3 build and host checks for bouncing, held and repeated contacts passed.
 Touch operation was confirmed on the physical board.
 
-## 4. VE.Direct
+## 4. VE.Direct - complete
 
 UART1 uses 19200 baud, 8N1 with RX 18 and TX 17 in the S3 profile. The
 parser publishes V, I and SOC together after the byte sum passes modulo 256.
