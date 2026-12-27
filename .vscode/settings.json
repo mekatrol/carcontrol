@@ -1,4 +1,12 @@
 {
-    "cmake.sourceDirectory": "/home/dad/repos/carcontrol/car_system",
-    "cmake.autoDetectSourceDirectory": false
+    "cmake.configureOnOpen": false,
+    "idf.currentSetup": "/home/dad/.espressif/v6.0.2/esp-idf",
+    // Treat the public headers as C when the editor has no source-file context.
+    "files.associations": {
+        "*.h": "c"
+    },
+    "clangd.path": "/home/dad/.espressif/tools/esp-clang/esp-20.1.1_20250829/esp-clang/bin/clangd",
+    "clangd.arguments": [
+        "--query-driver=/home/dad/.espressif/tools/**/bin/*-elf-gcc"
+    ]
 }
