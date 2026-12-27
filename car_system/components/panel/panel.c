@@ -5,6 +5,7 @@
 #include "dashboard.h"
 #include "esp_timer.h"
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -302,7 +303,8 @@ void panel_publish(ve_sample_t sample) {
    setup. Use GPIO numbers light for backlight, dc for data selection, cs for
    chip select, clock and data for SPI and reset for controller reset. Notify
    the waiting main task supervisor after SPI setup so supervision can begin. Keep
-   the backlight dark until the first frame. Select live or demo readings,
+   the backlight dark until the first frame. Hardware fades take one second
+   on startup, wake and sleep, blocking this task. Select live or demo readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. */
 void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor)
@@ -315,6 +317,37 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     };
     ESP_ERROR_CHECK(gpio_config(&outputs));
     ESP_ERROR_CHECK(gpio_set_level(light, 0));
+    /* Use 1000 milliseconds in both directions for a one-second transition. */
+    const int fade_ms = 1000;
+    /* Use 1024 pulses per second so each brightness step takes one pulse. */
+    const int pulse_hz = 1024;
+    /* Divide each pulse into 1024 steps and activate all of them
+       at peak brightness to match the original continuously lit output. */
+    const int full_light = 1024;
+    /* Use zero active steps to extinguish the light before sleep. */
+    const int dark = 0;
+    /* Reserve timer and channel zero for the panel. Ten bits provide
+       fine brightness increments within each pulse. */
+    ledc_timer_config_t timer = {
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .timer_num = LEDC_TIMER_0,
+        .duty_resolution = LEDC_TIMER_10_BIT,
+        .freq_hz = pulse_hz,
+        .clk_cfg = LEDC_AUTO_CLK,
+    };
+    ESP_ERROR_CHECK(ledc_timer_config(&timer));
+    /* Route the timed pulses to the light pin with no initial illumination
+       so the controller can finish resetting in darkness. */
+    ledc_channel_config_t channel = {
+        .gpio_num = light,
+        .speed_mode = timer.speed_mode,
+        .timer_sel = timer.timer_num,
+        .channel = LEDC_CHANNEL_0,
+        .duty = dark,
+    };
+    ESP_ERROR_CHECK(ledc_channel_config(&channel));
+    /* Install the completion interrupt so the task can wait without polling. */
+    ESP_ERROR_CHECK(ledc_fade_func_install(0));
     ESP_ERROR_CHECK(gpio_set_level(reset, 0));
     vTaskDelay(pdMS_TO_TICKS(RESET_MS));
     ESP_ERROR_CHECK(gpio_set_level(reset, 1));
@@ -377,6 +410,8 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     const int wake_guard_ms = 3000;
     int64_t last_touch = now;
     int64_t accept_after = now;
+    /* Start dark so the first completed frame triggers the initial fade. */
+    bool dark_frame = true;
     bool waking = false;
     bool pressed = false;
     bool keep_awake = false;
@@ -410,11 +445,20 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
         }
         draw(device, dc, &screen, &menu, keep_awake);
         /* Reveal the completed frame so startup hides stale pixels. */
-        ESP_ERROR_CHECK(gpio_set_level(light, 1));
-
-        if (waking) {
+        if (dark_frame) {
+            /* Fade only once per wake so ordinary redraws stay responsive. */
+            ESP_ERROR_CHECK(ledc_set_fade_time_and_start(channel.speed_mode, channel.channel,
+                                                        full_light, fade_ms, LEDC_FADE_WAIT_DONE));
+            /* Start the full idle interval at peak brightness so startup
+               and wake both give the user 60 seconds to read the screen. */
             now = esp_timer_get_time() / US_PER_MS;
             last_touch = now;
+            dark_frame = false;
+        }
+
+        if (waking) {
+            /* Base the touch guard on fade completion so a wake press
+               cannot activate a control as the screen lights up. */
             accept_after = now + wake_guard_ms;
             waking = false;
         }
@@ -435,11 +479,23 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
                 wait_ms = remaining_ms > 0 ? remaining_ms : 0;
             }
         }
+        /* Limit the wait to the idle deadline so drawing time cannot
+           extend the countdown. Poll for a queued touch even at expiry
+           so a press during drawing can still prevent sleep. */
+        if (!keep_awake && !pressed) {
+            int64_t remaining_ms = last_touch + idle_ms - esp_timer_get_time() / US_PER_MS;
+            if (remaining_ms < wait_ms) {
+                wait_ms = remaining_ms > 0 ? remaining_ms : 0;
+            }
+        }
         bool changed = xQueueReceive(edges, &edge, pdMS_TO_TICKS(wait_ms)) == pdTRUE;
         /* Use detection time for queued contacts and current time for ticks
            so a pending release can still complete a short tap. */
         now = esp_timer_get_time() / US_PER_MS;
         if (changed) {
+            /* Reset on every press and release before filtering controls
+               so even a guarded touch keeps the screen awake. Holding
+               prevents sleep and releasing starts a fresh idle interval. */
             pressed = edge.event.pressed;
             last_touch = now;
             if (edge.time_ms < accept_after) {
@@ -472,7 +528,11 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
             menu_update(&menu, changed ? &edge.event : NULL, event_time);
         }
         if (!keep_awake && !pressed && now - last_touch >= idle_ms) {
-            ESP_ERROR_CHECK(gpio_set_level(light, 0));
+            /* Wait for darkness before stopping scanning so the image stays
+               visible throughout the fade and the next frame can fade in. */
+            ESP_ERROR_CHECK(ledc_set_fade_time_and_start(channel.speed_mode, channel.channel,
+                                                        dark, fade_ms, LEDC_FADE_WAIT_DONE));
+            dark_frame = true;
             command(device, dc, DISPLAY_OFF, NULL, 0);
             command(device, dc, SLEEP_IN, NULL, 0);
             vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));

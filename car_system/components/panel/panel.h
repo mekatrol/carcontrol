@@ -22,7 +22,8 @@ void panel_start_input(void);
    setup. Use GPIO numbers light for backlight, dc for data selection, cs for
    chip select, clock and data for SPI and reset for controller reset. Notify
    the waiting main task supervisor after SPI setup so supervision can begin. Keep
-   the backlight dark until the first frame. Select live or demo readings,
+   the backlight dark until the first frame. Hardware fades take one second
+   on startup, wake and sleep, blocking this task. Select live or demo readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. */
 void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor);
