@@ -4,6 +4,8 @@
 #include "panel.h"
 #include "dashboard.h"
 #include "esp_timer.h"
+#include "esp_pm.h"
+#include "sdkconfig.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
@@ -68,12 +70,22 @@ static void command(spi_device_handle_t device, int dc, uint8_t address,
     }
 }
 
-/* Configure the reset panel on the attached SPI device using dc to select
+/* Restore the panel at startup and after light sleep while the light is off.
+   Use the initialized SPI device, active-low reset GPIO and dc to select
    commands and data. Walk the ordered register records by their byte counts
    so payload bytes cannot become commands. Wait for the controller to leave
    sleep before enabling scanning. Transfer failures stop startup. */
-static void initialize(spi_device_handle_t device, int dc)
+static void initialize(spi_device_handle_t device, int dc, int reset)
 {
+    /* Hold reset low for RESET_MS milliseconds and allow SETTLE_MS
+       milliseconds for startup because sleep can disturb the control pins
+       and leave the display controller in an unknown register state. */
+    ESP_ERROR_CHECK(gpio_set_level(reset, 0));
+    vTaskDelay(pdMS_TO_TICKS(RESET_MS));
+    ESP_ERROR_CHECK(gpio_set_level(reset, 1));
+    vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
+
+
     /* GC9A01A vendor register stream. Each record starts with the register
        and payload byte count. Preserve the order because the first writes
        unlock the internal power, gate timing and gamma registers. */
@@ -117,10 +129,6 @@ enum {
     DISPLAY_OFF = 0x28,
     /* Enter low power mode after scanning stops to save battery power. */
     SLEEP_IN = 0x10,
-    /* Restart the controller before sending the first frame after sleep. */
-    SLEEP_OUT = 0x11,
-    /* Enable scanning after drawing to avoid exposing stale pixels. */
-    DISPLAY_ON = 0x29,
     /* Center the padlock horizontally so it sits in the lower dial gap. */
     CHECK_X = SIDE / 2,
     /* Leave 36 pixels below the center for the full touch target. */
@@ -299,6 +307,50 @@ void panel_publish(ve_sample_t sample) {
     }
 }
 
+/* Retain the optional radio driver for the lifetime of the display task. */
+static esp_err_t (*ble_power)(bool enabled);
+
+/* Store callback before task creation so the display can switch the radio
+   without concurrent registration. The function must remain valid indefinitely.
+   NULL selects the radio-free default. This setter returns immediately. */
+void panel_set_ble_power(esp_err_t (*callback)(bool enabled))
+{
+    /* Publish the driver before the first timeout so sleep can stop BLE. */
+    ble_power = callback;
+}
+
+/* Switch power policy on the display task after blanking or before redrawing.
+   sleeping selects automatic light sleep when true and normal speed otherwise.
+   Wait for the optional BLE driver to finish and abort on configuration or
+   radio errors. Return immediately after setup so tasks can keep running. */
+static void set_sleep_policy(bool sleeping)
+{
+    /* Stop radio traffic before allowing clocks to stop because Bluetooth
+       needs a running controller to maintain connections. */
+    if (sleeping && ble_power) {
+        ESP_ERROR_CHECK(ble_power(false));
+    }
+
+    /* Use the configured CPU frequency in MHz for normal operation.
+       Allow the 40 MHz crystal clock during dark intervals to reduce
+       consumption between UART reports and watchdog updates. */
+    const int crystal_mhz = 40;
+    const esp_pm_config_t policy = {
+        .max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
+        .min_freq_mhz = sleeping ? crystal_mhz : CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
+        .light_sleep_enable = sleeping,
+    };
+    /* Let the scheduler sleep only when tasks and peripheral locks permit
+       it so pending transfers can finish before clocks stop. */
+    ESP_ERROR_CHECK(esp_pm_configure(&policy));
+
+    /* Restore normal clocks before restarting Bluetooth so the controller
+       can initialize while the screen is still dark. */
+    if (!sleeping && ble_power) {
+        ESP_ERROR_CHECK(ble_power(true));
+    }
+}
+
 /* Own the display for the lifetime of the calling task after queue and touch
    setup. Use GPIO numbers light for backlight, dc for data selection, cs for
    chip select, clock and data for SPI and reset for controller reset. Notify
@@ -348,11 +400,6 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     ESP_ERROR_CHECK(ledc_channel_config(&channel));
     /* Install the completion interrupt so the task can wait without polling. */
     ESP_ERROR_CHECK(ledc_fade_func_install(0));
-    ESP_ERROR_CHECK(gpio_set_level(reset, 0));
-    vTaskDelay(pdMS_TO_TICKS(RESET_MS));
-    ESP_ERROR_CHECK(gpio_set_level(reset, 1));
-    vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
-
     /* Route the write-only bus through SPI2 so flash retains its own bus.
        Disabled input and quad pins use the ESP-IDF sentinel of -1. */
     spi_bus_config_t bus = {
@@ -375,7 +422,7 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &config, &device));
     /* Release main after setup so supervision starts with a usable display. */
     xTaskNotifyGive(supervisor);
-    initialize(device, dc);
+    initialize(device, dc, reset);
     /* Cycle through the endpoints, a shorter reading and both color
        boundaries so the display can be checked without a shunt. */
     /* Store the three readings in dashboard argument order for demo mode. */
@@ -537,14 +584,21 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
             command(device, dc, SLEEP_IN, NULL, 0);
             vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
 
+            /* Allow idle sleep only after the display has settled so its
+               final command completes before the processor slows down. */
+            set_sleep_policy(true);
+
             /* Consume the wake press and block until the next contact. */
             do {
                 xQueueReceive(edges, &edge, portMAX_DELAY);
             } while (!edge.event.pressed);
+            /* Restore active operation before sending display commands
+               so the first frame runs at full speed. */
+            set_sleep_policy(false);
             pressed = true;
-            command(device, dc, SLEEP_OUT, NULL, 0);
-            vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
-            command(device, dc, DISPLAY_ON, NULL, 0);
+            /* Restore the pixel format and scan timing before drawing
+               because a sleep exit command alone cannot recover lost settings. */
+            initialize(device, dc, reset);
             now = esp_timer_get_time() / US_PER_MS;
             waking = true;
         }

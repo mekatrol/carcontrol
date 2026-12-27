@@ -1,3 +1,5 @@
+#include "esp_err.h"
+#include <stdbool.h>
 #pragma once
 #include "vedirect.h"
 #include "freertos/FreeRTOS.h"
@@ -27,3 +29,10 @@ void panel_start_input(void);
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. */
 void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor);
+
+/* Register the optional BLE power callback once before starting the display
+   task. Use a permanent function or NULL for a build without Bluetooth.
+   The display task calls it with false after blanking and true on touch wake.
+   Finish stopping or restarting the host and controller before returning
+   ESP_OK. Return an error on failure to abort the transition. */
+void panel_set_ble_power(esp_err_t (*callback)(bool enabled));

@@ -3,6 +3,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_timer.h"
+#include "esp_sleep.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -27,6 +28,8 @@ enum {
 
 static i2c_master_dev_handle_t device;
 static SemaphoreHandle_t ready;
+/* Keep the report pin available to the interrupt and reader for masking. */
+static gpio_num_t report_pin;
 static debounce_t state;
 
 /* Wake the touch reader from the GPIO interrupt without accessing the bus
@@ -35,6 +38,9 @@ static debounce_t state;
    and request a task switch if a higher priority reader becomes runnable. */
 static void signal_touch(void *arg)
 {
+    /* Mask the level interrupt until the reader handles the report because
+       a low pin would otherwise immediately interrupt the CPU again. */
+    gpio_intr_disable(report_pin);
     /* Coalesce interrupts while drawing and leave bus access to the task. */
     BaseType_t wake = pdFALSE;
     xSemaphoreGiveFromISR(ready, &wake);
@@ -73,16 +79,22 @@ void touch_start(int sda, int scl, int reset, int irq)
     ESP_ERROR_CHECK(gpio_set_level(reset, true));
     vTaskDelay(pdMS_TO_TICKS(BOOT_MS));
 
-    /* Wake on the rising edge used by the original driver. */
+    /* Save the pin before installing the handler so it can mask the signal. */
+    report_pin = irq;
     ready = xSemaphoreCreateBinary();
     ESP_ERROR_CHECK(ready ? ESP_OK : ESP_ERR_NO_MEM);
     gpio_config_t input = {
         .pin_bit_mask = BIT64(irq),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
-        .intr_type = GPIO_INTR_POSEDGE,
+        .intr_type = GPIO_INTR_LOW_LEVEL,
     };
     ESP_ERROR_CHECK(gpio_config(&input));
+    /* The controller pulls IRQ low during a report. Arm level wake because
+       the sleeping CPU cannot service the rising edge until clocks resume.
+       Use the same level for the reader because wake shares the trigger. */
+    ESP_ERROR_CHECK(gpio_wakeup_enable(irq, GPIO_INTR_LOW_LEVEL));
+    ESP_ERROR_CHECK(esp_sleep_enable_gpio_wakeup());
     ESP_ERROR_CHECK(gpio_install_isr_service(0));
     ESP_ERROR_CHECK(gpio_isr_handler_add(irq, signal_touch, NULL));
 }
@@ -109,7 +121,10 @@ bool touch_wait(int timeout_ms, touch_event_t *event)
         if (active && wait_ms > SAMPLE_MS) {
             wait_ms = SAMPLE_MS;
         }
-        if (!xSemaphoreTake(ready, pdMS_TO_TICKS(wait_ms) + 1) && !active) {
+        /* Track whether the handler masked the pin so polling alone does
+           not interfere with a report arriving during the bus transfer. */
+        bool signalled = xSemaphoreTake(ready, pdMS_TO_TICKS(wait_ms) + 1) == pdTRUE;
+        if (!signalled && !active) {
             return false;
         }
         /* Ignore failed transfers so a bus error cannot fabricate a release. */
@@ -131,8 +146,14 @@ bool touch_wait(int timeout_ms, touch_event_t *event)
             REPORT_BYTES
         };
         uint8_t report[REPORT_BYTES];
-        if (i2c_master_transmit_receive(device, &reg, sizeof(reg), report,
-                                        sizeof(report), TIMEOUT_MS) == ESP_OK &&
+        esp_err_t result = i2c_master_transmit_receive(device, &reg, sizeof(reg), report,
+                                        sizeof(report), TIMEOUT_MS);
+        /* Rearm even after a failed read so the next touch can wake us.
+           A still-low signal queues another read after this transaction. */
+        if (signalled) {
+            ESP_ERROR_CHECK(gpio_intr_enable(report_pin));
+        }
+        if (result == ESP_OK &&
             debounce_edge(&state, report[COUNT] != 0, esp_timer_get_time())) {
             /* Only the low nibble of each high byte contains position bits. */
             const int mask = 0x0f;
