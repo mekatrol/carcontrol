@@ -2,8 +2,7 @@
 #include "freertos/queue.h"
 #include "panel.h"
 #include "dashboard.h"
-#include <limits.h>
-#include "panel.h"
+#include "esp_timer.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "freertos/FreeRTOS.h"
@@ -21,6 +20,10 @@ enum {
     RESET_MS = 20,
     /* Allow 120 ms for reset and sleep exit before further commands. */
     SETTLE_MS = 120,
+    /* Update the countdown five times per second between touch events. */
+    MENU_MS = 200,
+    /* Convert the monotonic clock from microseconds to milliseconds. */
+    US_PER_MS = 1000,
     /* Hold each sample for three seconds to allow visual comparison. */
     FRAME_MS = 3000,
 };
@@ -28,6 +31,10 @@ enum {
 /* Keep one aligned row in internal RAM so DMA can reuse it after each write. */
 DMA_ATTR static uint16_t row[SIDE];
 
+/* Transmit count bytes from bytes on the configured SPI device. Set the
+   dc GPIO high for payload data or low for a register address before the
+   transfer starts. Wait for completion so the caller can reuse the buffer
+   or change dc safely. Abort on driver errors to avoid a partial frame. */
 static void send(spi_device_handle_t device, int dc, bool payload,
                  const void *bytes, size_t count)
 {
@@ -41,6 +48,10 @@ static void send(spi_device_handle_t device, int dc, bool payload,
     ESP_ERROR_CHECK(spi_device_polling_transmit(device, &transfer));
 }
 
+/* Write address to the panel device through the dc selection GPIO. Send
+   count bytes from values only when count is positive, allowing NULL for
+   commands without arguments. Keep both transfers synchronous because the
+   controller must latch the address before interpreting the payload. */
 static void command(spi_device_handle_t device, int dc, uint8_t address,
                     const uint8_t *values, size_t count)
 {
@@ -51,6 +62,10 @@ static void command(spi_device_handle_t device, int dc, uint8_t address,
     }
 }
 
+/* Configure the reset panel on the attached SPI device using dc to select
+   commands and data. Walk the ordered register records by their byte counts
+   so payload bytes cannot become commands. Wait for the controller to leave
+   sleep before enabling scanning. Transfer failures stop startup. */
 static void initialize(spi_device_handle_t device, int dc)
 {
     /* GC9A01A vendor register stream. Each record starts with the register
@@ -91,7 +106,11 @@ static void initialize(spi_device_handle_t device, int dc)
     command(device, dc, display_on, NULL, 0);
 }
 
-static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen)
+/* Replace the entire display on device using the dc selection pin, prepared
+   screen and current menu. Reset the write window to the full panel so old
+   pixels disappear. Convert each row to high byte first and send it before
+   reusing the shared buffer. Only the display task may call this function. */
+static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen, const menu_t *menu)
 {
     /* Both address ranges use inclusive big-endian endpoints. The high
        bytes are zero because all coordinates fit in one byte. */
@@ -106,7 +125,7 @@ static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen)
 
     /* Replace every pixel so shorter labels erase the entire old footprint. */
     for (int y = 0; y < SIDE; y++) {
-        dashboard_row(screen, y, row);
+        dashboard_row(screen, menu, y, row);
         /* Swap the CPU words so SPI sends each high byte first. */
         for (int x = 0; x < SIDE; x++) {
             row[x] = __builtin_bswap16(row[x]);
@@ -119,12 +138,20 @@ static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen)
 /* Keep one latest reading so rendering never blocks the serial reader. */
 static QueueHandle_t readings;
 
+/* Create the shared reading queue once before starting the serial task.
+   Reserve one complete sample so a fast producer can replace old data
+   without waiting for a frame. Assert allocation success because the display
+   requires a valid queue even while it shows demo readings. */
 void panel_init_readings(void) {
     /* Allocate one slot before starting UART so the first sample is retained. */
     readings = xQueueCreate(1, sizeof(ve_sample_t));
     configASSERT(readings);
 }
 
+/* Accept a validated sample by value on the serial task. Overwrite the
+   single queue slot without blocking so the next frame sees a consistent
+   voltage, current and charge while the reader keeps draining bytes.
+   Discard the sample if initialization has not created the queue yet. */
 void panel_publish(ve_sample_t sample) {
     /* Replace stale data atomically to keep all three measurements together. */
     if (readings) {
@@ -132,7 +159,13 @@ void panel_publish(ve_sample_t sample) {
     }
 }
 
-void panel_test(int light, int dc, int cs, int clock, int data, int reset, bool (*wait_frame)(int))
+/* Own the display for the lifetime of the calling task after queue and touch
+   setup. Use GPIO numbers light for backlight, dc for data selection, cs for
+   chip select, clock and data for SPI and reset for controller reset. Keep
+   the backlight dark until the first frame. Select live or demo readings,
+   draw the current page and wait for touch edges or timer ticks. Fatal
+   hardware setup or transfer errors stop the application. */
+void panel_run(int light, int dc, int cs, int clock, int data, int reset)
 {
     /* Configure the control lines separately from the SPI peripheral so
        the backlight stays off while reset clears the display memory. */
@@ -177,22 +210,40 @@ void panel_test(int light, int dc, int cs, int clock, int data, int reset, bool 
         {30, 2.5f, 12.8f},
         {60, 1.25f, 13.1f},
     };
+    /* Keep the demo index independent of menu redraws and touch events. */
+    const size_t sample_count = sizeof(samples) / sizeof(samples[0]);
+    /* Start with the first demo reading and all lights off on home. */
+    size_t index = 0;
+    menu_t menu = {0};
+    /* Use elapsed milliseconds so wall clock changes cannot affect taps. */
+    int64_t now = esp_timer_get_time() / US_PER_MS;
+    int64_t next_sample = now + FRAME_MS;
     for (;;) {
-        for (size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); i++) {
-            /* Prepare text once per frame to avoid formatting on each row. */
-            dashboard_t screen;
-            /* Switch from demo readings once the first complete sample arrives. */
-            ve_sample_t live;
-            if (xQueuePeek(readings, &live, 0) == pdTRUE) {
-                dashboard_prepare(&screen, live.charge, live.current, live.voltage);
-            } else {
-                dashboard_prepare(&screen, samples[i][0], samples[i][1], samples[i][2]);
-            }
-            draw(device, dc, &screen);
-            /* Reveal the first complete frame after reset to hide stale pixels. */
-            ESP_ERROR_CHECK(gpio_set_level(light, 1));
-            /* Advance once on a press or when the demo interval expires. */
-            wait_frame(FRAME_MS);
+        /* Use the current charge colour for both versions of the dial. */
+        dashboard_t screen;
+        ve_sample_t live;
+        if (xQueuePeek(readings, &live, 0) == pdTRUE) {
+            dashboard_prepare(&screen, live.charge, live.current, live.voltage);
+        } else {
+            dashboard_prepare(&screen, samples[index][0], samples[index][1], samples[index][2]);
+        }
+        /* Replace only the sweep so the countdown retains the charge colour. */
+        if (menu.page != HOME) {
+            dashboard_set_percent(&screen, menu_percent(&menu, now));
+        }
+        draw(device, dc, &screen, &menu);
+        /* Reveal the completed frame so startup hides stale pixels. */
+        ESP_ERROR_CHECK(gpio_set_level(light, 1));
+
+        /* Wake early on either stable edge so taps do not wait for redraws. */
+        touch_event_t event;
+        bool changed = touch_wait(menu.page == HOME ? FRAME_MS : MENU_MS, &event);
+        now = esp_timer_get_time() / US_PER_MS;
+        menu_update(&menu, changed ? &event : NULL, now);
+        /* Advance on elapsed time so taps cannot accelerate the demo. */
+        if (now >= next_sample) {
+            index = (index + 1) % sample_count;
+            next_sample = now + FRAME_MS;
         }
     }
 }

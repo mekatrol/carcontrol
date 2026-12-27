@@ -3,16 +3,19 @@
 ## 0. Rules
 - c code only, no c++ classess
 - avoid using 3rd party libriaries, this should be bare bones firmware (except for needed esp-idf framework)
+- strictly follow rules in docs/CODE_RULES.md
 
 ## Progress
 
 | Phase | Implementation | Verification |
 | --- | --- | --- |
 | 1. Display bring-up | Complete | Solid colors and orientation passed on hardware |
-| 2. Dashboard | Complete | Host checks passed. Five-frame comparison pending |
+| 2. Draw the dashboard | Complete | Host checks passed. Five-frame comparison pending |
 | 3. Touch | Complete | S3 build and host checks passed. Touch works on the board |
-| 4. VE.Direct | Implemented | Synthetic replay passed. Captured frames and wiring pending |
-| 5. Deployment and CAN | Planned | See phase 5 for build and bus checks |
+| 4. VE.Direct | Complete | Synthetic replay passed. Captured frames and wiring pending |
+| 5. Menu subsystem | Complete | Menu operation confirmed. Host checks passed for taps, holds, colour changes and timeouts |
+| 6. FreeRTOS tasks and watchdog | Planned | Check responsiveness, stack usage and watchdog resets under load |
+| 7. Deployment and CAN | Planned | Verify role-specific builds, two publishers on one bus and recovery after disconnects |
 
 ## 1. Display bring-up — complete
 
@@ -36,14 +39,14 @@ the original display on hardware before connecting a shunt.
 ## 3. Touch — complete
 
 The C driver uses ESP-IDF I2C and GPIO. The [Waveshare pin table](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28)
-matches SDA 6, SCL 7, reset 13 and interrupt 5. Each stable press advances
-the demo one frame and restarts the three-second interval. A stable release
-rearms the next press. Both transitions require 50 ms of stability.
+matches SDA 6, SCL 7, reset 13 and interrupt 5. The driver reports press
+and release events after 50 ms of stability. The menu uses the press
+coordinates to select a button and the release to complete a short tap.
 
 The S3 build and host checks for bouncing, held and repeated contacts passed.
 Touch operation was confirmed on the physical board.
 
-## 4. VE.Direct - complete
+## 4. VE.Direct — complete
 
 UART1 uses 19200 baud, 8N1 with RX 18 and TX 17 in the S3 profile. The
 parser publishes V, I and SOC together after the byte sum passes modulo 256.
@@ -57,11 +60,12 @@ split reads, overflow, bad checksums and recovery. Publish complete validated
 samples. Verify the existing 19200 baud connection on RX 18 and TX 17
 against the wiring. Keep those pins in the board profile.
 
-## 5. Menu subsystem
+## 5. Menu subsystem — complete
 
-Replace the demo touch action with navigation between the home (status)
-screen, the lights menu and the RGB colour submenu. Reuse the debounced
-touch events from section 3.
+The menu uses the debounced touch events from section 3 to navigate between
+the home (status) screen, the lights menu and the RGB colour submenu.
+The firmware stores light settings in memory. Physical switching requires
+the vehicle's output mapping or control protocol.
 
 ### Layout and actions
 
@@ -99,10 +103,11 @@ Update the button backgrounds after each change.
 
 ### Verify
 
-Check that opening the menu leaves the lights unchanged. Test repeated taps,
-colour changes and All lights off. Confirm that a hold over a button goes
-back exactly one level without triggering the button. Check that the arc
-resets on touch and navigation, and that both menus time out to home.
+Menu operation was confirmed. Host checks verified that opening the menu
+preserves light settings, repeated taps toggle lights, colour changes update
+the strip setting and All lights off clears every setting. A hold over a
+button returned one level without activating it. The countdown reset on
+touch and navigation, and both menus timed out to home.
 
 ## 6. FreeRTOS tasks and watchdog
 

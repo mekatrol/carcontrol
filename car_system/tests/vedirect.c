@@ -5,12 +5,19 @@
 /* Count publications to detect partial or duplicate samples. */
 static int received;
 
+/* Verify that sample contains the synthetic frame's converted measurements.
+   Assert the expected voltage, signed current and charge before incrementing
+   received so the test can detect both incorrect values and duplicate calls. */
 static void check(ve_sample_t sample) {
     /* Compare converted units against the synthetic discharge reading. */
     assert(sample.voltage == 12.5f && sample.current == -1.25f && sample.charge == 75.5f);
     received++;
 }
 
+/* Run the host parser checks without a serial device. Construct a valid
+   binary checksum, exercise all split positions and inject corrupt and
+   oversized input to verify recovery. Failed assertions terminate the test.
+   Reaching the end returns success to the host process. */
 int main(void) {
     /* Reserve the string terminator for the binary checksum byte. */
     uint8_t frame[] = "\r\nV\t12500\r\nI\t-1250\r\nSOC\t755\r\nChecksum\t";

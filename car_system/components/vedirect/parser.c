@@ -26,6 +26,11 @@ enum {
     FULL = 1000,
 };
 
+/* Validate one complete block in parser and call publish with a converted
+   sample only if all required fields are valid and unique. Check the byte
+   sum before modifying the buffer, then terminate records in place to
+   isolate numeric text. Return silently on invalid input. The caller discards
+   the block after this call because its original bytes are no longer intact. */
 static void decode(ve_parser_t *parser, void (*publish)(ve_sample_t)) {
     /* Sum every byte modulo 256 so a valid checksum cancels the payload. */
     uint8_t sum = 0;
@@ -102,6 +107,11 @@ static void decode(ve_parser_t *parser, void (*publish)(ve_sample_t)) {
     }
 }
 
+/* Append size bytes from data to the persistent parser in arrival order.
+   Keep incomplete records across reads and discard oversized input to bound
+   storage. Detect the checksum trailer before decoding so binary checksum
+   values cannot be mistaken for text. Invoke publish synchronously for each
+   valid sample and reset the buffer after every complete block. */
 void ve_feed(ve_parser_t *parser, const uint8_t *data, size_t size, void (*publish)(ve_sample_t)) {
     /* Append bytes in order so a delimiter split across reads remains intact. */
     for (size_t i = 0; i < size; i++) {

@@ -29,6 +29,10 @@ static i2c_master_dev_handle_t device;
 static SemaphoreHandle_t ready;
 static debounce_t state;
 
+/* Wake the touch reader from the GPIO interrupt without accessing the bus
+   in interrupt context. The driver passes an unused arg because the board
+   has a single controller. Give the binary semaphore to merge pending reports
+   and request a task switch if a higher priority reader becomes runnable. */
 static void signal_touch(void *arg)
 {
     /* Coalesce interrupts while drawing and leave bus access to the task. */
@@ -39,6 +43,11 @@ static void signal_touch(void *arg)
     }
 }
 
+/* Initialize the single touch controller before the first wait. Pass GPIO
+   numbers for sda (data), scl (clock), reset (active low) and irq (report
+   signal). Configure the bus, wait for reset and boot, then create the wake
+   semaphore before enabling interrupts so the handler always has a target.
+   Setup failures abort startup because subsequent reads require all resources. */
 void touch_start(int sda, int scl, int reset, int irq)
 {
     /* Let the driver select a free port for the shared two-wire bus. */
@@ -78,7 +87,13 @@ void touch_start(int sda, int scl, int reset, int irq)
     ESP_ERROR_CHECK(gpio_isr_handler_add(irq, signal_touch, NULL));
 }
 
-bool touch_wait(int timeout_ms)
+/* Wait for a stable edge on the initialized controller. Use timeout_ms as
+   the frame budget in milliseconds and event as writable output. Sleep on
+   the interrupt while idle and poll during contact to detect silent releases.
+   Ignore failed reads to avoid inventing edges. Return true after writing
+   the level and pixel coordinates, or false with event untouched when the
+   wait expires. A bus transfer already in progress can extend the wait. */
+bool touch_wait(int timeout_ms, touch_event_t *event)
 {
     /* Preserve the deadline across interrupts so a hold cannot stall rotation. */
     int64_t deadline = esp_timer_get_time() + timeout_ms * US_PER_MS;
@@ -99,10 +114,33 @@ bool touch_wait(int timeout_ms)
         }
         /* Ignore failed transfers so a bus error cannot fabricate a release. */
         const uint8_t reg = POINTS;
-        uint8_t points;
-        if (i2c_master_transmit_receive(device, &reg, sizeof(reg), &points,
-                                        sizeof(points), TIMEOUT_MS) == ESP_OK &&
-            debounce_press(&state, points != 0, esp_timer_get_time())) {
+        /* Read the count and two big-endian coordinates together so the
+           position belongs to the same report as the contact level. */
+        enum {
+            /* First byte counts contacts for the debounce filter. */
+            COUNT,
+            /* Upper X bits extend horizontal positions beyond one byte. */
+            X_HIGH,
+            /* Lower X bits complete the horizontal pixel position. */
+            X_LOW,
+            /* Upper Y bits extend vertical positions beyond one byte. */
+            Y_HIGH,
+            /* Lower Y bits complete the vertical pixel position. */
+            Y_LOW,
+            /* Read through the last coordinate in one transaction. */
+            REPORT_BYTES
+        };
+        uint8_t report[REPORT_BYTES];
+        if (i2c_master_transmit_receive(device, &reg, sizeof(reg), report,
+                                        sizeof(report), TIMEOUT_MS) == ESP_OK &&
+            debounce_edge(&state, report[COUNT] != 0, esp_timer_get_time())) {
+            /* Only the low nibble of each high byte contains position bits. */
+            const int mask = 0x0f;
+            /* Shift by one byte to leave room for the low eight bits. */
+            const int shift = 8;
+            event->pressed = state.pressed;
+            event->x = ((report[X_HIGH] & mask) << shift) | report[X_LOW];
+            event->y = ((report[Y_HIGH] & mask) << shift) | report[Y_LOW];
             return true;
         }
     }

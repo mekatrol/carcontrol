@@ -20,15 +20,18 @@ enum {
 static const char heartbeat_format[] = "car_system %s heartbeat %u\n";
 
 #endif
+/* Start the firmware once on the ESP-IDF application task. The selected chip
+   determines whether this task owns the display or emits a serial heartbeat.
+   On the S3, prepare shared storage before starting the serial reader so an
+   early sample survives display setup. Both paths run for the life of the device. */
 void app_main(void)
 {
 #if CONFIG_IDF_TARGET_ESP32S3
-    /* Exercise the local screen before connecting any external sensors. */
-    /* Feed validated readings to the display while the demo runs at startup. */
+    /* Allocate the queue first so the reader can publish during startup. */
     panel_init_readings();
     ve_start(VE_RX, VE_TX, panel_publish);
     touch_start(TOUCH_SDA, TOUCH_SCL, TOUCH_RESET, TOUCH_IRQ);
-    panel_test(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET, touch_wait);
+    panel_run(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET);
 #else
     /* Start at zero on each boot so a restart is visible on the console. */
     unsigned int count = 0;

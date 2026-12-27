@@ -55,6 +55,19 @@ static const uint8_t glyphs[][WIDTH] = {
 };
 static const char symbols[] = "0123456789.-%AV";
 
+/* Convert percent in the range 0 through 100 to a whole-degree endpoint
+   in screen. Scale from the first tick rather than zero so charge and time
+   share the same sweep. Preserve the labels and colour when changing the arc. */
+void dashboard_set_percent(dashboard_t *screen, int percent)
+{
+    /* Map the remaining percentage onto the same sweep for both screens. */
+    screen->endpoint = START + percent * (END - START) / FULL;
+}
+
+/* Prepare screen once per frame so the row renderer can reuse the same
+   text and dial settings. Format charge in percent, signed amps in amperes
+   and volts in volts. Clamp and truncate charge for the arc while using the
+   original value for colour thresholds and the decimal label. */
 void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volts)
 {
     /* Preserve the original decimal precision and unit suffixes so readings
@@ -66,11 +79,16 @@ void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volt
     /* Limit the sweep to the dial and truncate percent before scaling
        because the original arc accepts integer charge values. */
     int percent = (int)fminf(FULL, fmaxf(0, charge));
-    screen->endpoint = START + percent * (END - START) / FULL;
+    dashboard_set_percent(screen, percent);
     screen->color = charge >= HIGH ? GREEN_YELLOW : charge >= LOW ? ORANGE : RED;
 }
 
-void dashboard_row(const dashboard_t *screen, int y, uint16_t *row)
+/* Build one complete scan line from the prepared screen and current menu.
+   Pass y from 0 through 239 and a writable row of 240 native RGB565 words.
+   Clear the row and calculate angles only within the dial band to limit work.
+   Overlay either menu controls or scaled text so the caller can transmit
+   each line immediately without storing the entire frame. */
+void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_t *row)
 {
     /* Use the original vertical centers in pixels and enlargement factors
        to keep the smaller charge above the current and voltage readings. */
@@ -98,6 +116,12 @@ void dashboard_row(const dashboard_t *screen, int y, uint16_t *row)
         } else if (angle >= START && angle <= screen->endpoint) {
             row[x] = screen->color;
         }
+    }
+
+    /* Reuse the charge dial for the menu border and replace the text. */
+    if (menu->page != HOME) {
+        menu_row(menu, y, row);
+        return;
     }
 
     /* Center each complete cell string and expand its active bitmap row

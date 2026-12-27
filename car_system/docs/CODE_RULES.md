@@ -13,3 +13,10 @@ Follow these rules strictly for all code generation, refactoring, and edits.
 • Document Every Constant: Write a complete comment for every constant explaining its purpose, units (if applicable), and why that specific value is used.
 • Document Every Enum Value: Write a complete comment for every individual member inside an enum, explaining what state or condition it represents.
 • Document Every Struct/Union Member: Write a complete comment for every individual field/member inside a struct or union, explaining its purpose, expected data format, and role in the data structure.
+
+3. Function and Method Documentation
+
+• Give every declaration and every definition its own explicit, detailed comment immediately above the signature. This applies to public and private functions, methods, inline helpers, callbacks, entry points, tests and shell functions. A shared comment, a header declaration or a descriptive name cannot replace the comment on a definition.
+• Explain what the function does, why it exists and when to call it. Describe each parameter by name, including units, valid ranges, required initialization, ownership and lifetime where applicable. For shell functions, include positional arguments and shared variables.
+• State what the caller receives, including return values, output buffers, state changes and side effects. Explain relevant failure paths, blocking behavior, timing, concurrency and call order. Describe the algorithm or protocol choices needed to understand the implementation.
+• Keep declaration comments focused on the caller's contract and definition comments focused on how the implementation fulfills it. Both must stand alone. Keep the inline block comments required by section 1 and update all affected comments when behavior changes.

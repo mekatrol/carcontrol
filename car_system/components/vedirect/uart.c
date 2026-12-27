@@ -25,8 +25,10 @@ static ve_parser_t parser;
 /* Store the callback for the lifetime of the single UART reader. */
 static void (*deliver)(ve_sample_t);
 
-/* Run for the lifetime of the application. The task argument is unused because
-   one UART owns the shared parser and callback. */
+/* Drain UART1 for the lifetime of the receiver task. Ignore unused because
+   the single reader owns the shared parser and callback. Block until bytes
+   arrive to leave CPU time for rendering. Feed only positive read counts
+   so errors cannot introduce stale data into an incomplete block. */
 static void receive(void *unused) {
     /* Wait for bytes without polling while the display draws. */
     uint8_t data[CHUNK];
@@ -41,6 +43,11 @@ static void receive(void *unused) {
     }
 }
 
+/* Start the sole serial reader using rx and tx GPIO numbers and a persistent
+   publish callback. Configure the shunt's 19200-bit-per-second format and
+   receive buffer before creating the task. Store publish first because the
+   task may run immediately. Return without waiting for data or abort startup
+   if setup fails. The callback must return promptly to keep the buffer drained. */
 void ve_start(int rx, int tx, void (*publish)(ve_sample_t)) {
     /* Select eight data bits, no parity and one stop bit for the two-wire link. */
     const uart_config_t config = {

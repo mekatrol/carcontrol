@@ -1,5 +1,5 @@
 #pragma once
-#include <stdint.h>
+#include "menu.h"
 
 typedef struct {
     /* Three null-terminated readings in percent, amperes and volts order.
@@ -11,5 +11,18 @@ typedef struct {
     uint16_t color;
 } dashboard_t;
 
+/* Convert percent in the range 0 through 100 to a whole-degree endpoint
+   in screen. Scale from the first tick rather than zero so charge and time
+   share the same sweep. Preserve the labels and colour when changing the arc. */
+void dashboard_set_percent(dashboard_t *screen, int percent);
+/* Prepare screen once per frame so the row renderer can reuse the same
+   text and dial settings. Format charge in percent, signed amps in amperes
+   and volts in volts. Clamp and truncate charge for the arc while using the
+   original value for colour thresholds and the decimal label. */
 void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volts);
-void dashboard_row(const dashboard_t *screen, int y, uint16_t *row);
+/* Build one complete scan line from the prepared screen and current menu.
+   Pass y from 0 through 239 and a writable row of 240 native RGB565 words.
+   Clear the row and calculate angles only within the dial band to limit work.
+   Overlay either menu controls or scaled text so the caller can transmit
+   each line immediately without storing the entire frame. */
+void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_t *row);

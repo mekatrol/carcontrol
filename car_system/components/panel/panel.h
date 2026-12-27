@@ -1,12 +1,20 @@
 #pragma once
 #include "vedirect.h"
-/* Allocate the latest-sample queue once before starting UART so the first
-   reading can be received even while the panel is initializing. */
+/* Create the shared reading queue once before starting the serial task.
+   Reserve one complete sample so a fast producer can replace old data
+   without waiting for a frame. Assert allocation success because the display
+   requires a valid queue even while it shows demo readings. */
 void panel_init_readings(void);
-/* Replace the queued sample from the UART task without waiting for a redraw
-   so the display can read a consistent set of measurements independently. */
+/* Accept a validated sample by value on the serial task. Overwrite the
+   single queue slot without blocking so the next frame sees a consistent
+   voltage, current and charge while the reader keeps draining bytes.
+   Discard the sample if initialization has not created the queue yet. */
 void panel_publish(ve_sample_t sample);
-#include <stdbool.h>
 
-/* Draw demo frames until a valid reading arrives, then redraw the latest sample on the calling task so only one writer owns the bus. */
-void panel_test(int light, int dc, int cs, int clock, int data, int reset, bool (*wait_frame)(int));
+/* Own the display for the lifetime of the calling task after queue and touch
+   setup. Use GPIO numbers light for backlight, dc for data selection, cs for
+   chip select, clock and data for SPI and reset for controller reset. Keep
+   the backlight dark until the first frame. Select live or demo readings,
+   draw the current page and wait for touch edges or timer ticks. Fatal
+   hardware setup or transfer errors stop the application. */
+void panel_run(int light, int dc, int cs, int clock, int data, int reset);
