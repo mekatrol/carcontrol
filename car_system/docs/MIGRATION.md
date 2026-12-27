@@ -1,16 +1,15 @@
 # Migration from status_display
 
-## 1. Display bring-up
+## 1. Display bring-up — complete
 
-Confirm the exact Waveshare revision, panel controller, SPI pins, reset,
-backlight polarity and power sequence against the schematic and the active
-TFT_eSPI setup. The sketch specifies 240 × 240 and rotation zero.
-Record the wiring in the S3 board profile.
+The S3 board profile uses the Waveshare ESP32-S3-Touch-LCD-1.28 pinout
+and a 240 × 240 GC9A01A panel. The exact board revision and original
+TFT_eSPI setup remain unconfirmed.
 
-Implement a C panel driver using ESP-IDF GPIO and SPI. Send the vendor
-initialization sequence, set a pixel window and transfer RGB565 rows.
-Use a small reusable DMA-capable buffer. Verify black, white, primary colors,
-orientation marks and a one-pixel border on the physical display.
+The C driver uses ESP-IDF GPIO and SPI to initialize the panel and transfer
+RGB565 rows through a reusable DMA buffer. The physical display passed
+the solid-color and orientation tests. A one-pixel circular outline sits
+four pixels inside the edge so the round screen shows the full ring.
 
 ## 2. Draw the dashboard
 

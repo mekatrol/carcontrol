@@ -1,1 +1,5 @@
-idf_component_register(SRCS "main.c" INCLUDE_DIRS "." REQUIRES freertos)
+set(dependencies freertos)
+if(IDF_TARGET STREQUAL "esp32s3")
+    list(APPEND dependencies panel)
+endif()
+idf_component_register(SRCS "main.c" INCLUDE_DIRS "." REQUIRES ${dependencies})

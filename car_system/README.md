@@ -11,7 +11,7 @@ or uses an ESP-IDF shell or ESP_IDF_EXPORT_SH.
 3. Run **Flash and Monitor** with the board's USB Serial/JTAG port.
    The prompt defaults to /dev/ttyACM0. Flash builds automatically.
    **Flash**, **Monitor** and **Clean, Build, and Flash** are also available.
-4. Check for a line like `car_system esp32s3 heartbeat 0` with an increasing
+4. On the S3, check for black, white, red, green, blue, then a white circle with red above, green left, blue below and white right. On the C6, check for a line like `car_system esp32c6 heartbeat 0` with an increasing
    counter each second. Press Ctrl+] to exit the monitor.
 
 The C entry point in main is shared by both chips. See

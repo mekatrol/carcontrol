@@ -4,6 +4,10 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
+#if CONFIG_IDF_TARGET_ESP32S3
+#include "panel.h"
+#include "board_s3.h"
+#else
 enum {
     /* Wait 1000 milliseconds between messages so the monitor shows one
        easily readable update per second. */
@@ -14,8 +18,13 @@ enum {
    the selected target and distinguish a running board from repeated resets. */
 static const char heartbeat_format[] = "car_system %s heartbeat %u\n";
 
+#endif
 void app_main(void)
 {
+#if CONFIG_IDF_TARGET_ESP32S3
+    /* Exercise the local screen before connecting any external sensors. */
+    panel_test(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET);
+#else
     /* Start at zero on each boot so a restart is visible on the console. */
     unsigned int count = 0;
     for (;;) {
@@ -26,4 +35,5 @@ void app_main(void)
            so the idle task can run between messages. */
         vTaskDelay(pdMS_TO_TICKS(HEARTBEAT_INTERVAL_MS));
     }
+#endif
 }
