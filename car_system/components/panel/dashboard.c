@@ -1,0 +1,127 @@
+#include "dashboard.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+enum {
+    /* The original dial centers both axes at pixel 120 on a 240-pixel panel. */
+    CENTER = 120,
+    /* The outer edge leaves two pixels at the rim for the round bezel. */
+    OUTER = 118,
+    /* The inner edge leaves a ten-pixel band for the capacity indicator. */
+    INNER = 108,
+    /* Start 30 degrees clockwise from bottom to leave room below the labels. */
+    START = 30,
+    /* Stop at 330 degrees to mirror the start across the vertical axis. */
+    END = 330,
+    /* Extend each tick one degree either side of its endpoint for visibility. */
+    TICK = 1,
+    /* The original scale spans 100 percentage points for a full battery. */
+    FULL = 100,
+    /* Below 30 percent the original display indicates low charge. */
+    LOW = 30,
+    /* From 60 percent the original display indicates high charge. */
+    HIGH = 60,
+    /* RGB565 red highlights low charge. */
+    RED = 0xf800,
+    /* RGB565 orange marks the middle charge range. */
+    ORANGE = 0xfda0,
+    /* RGB565 green-yellow marks the upper charge range. */
+    GREEN_YELLOW = 0xb7e0,
+    /* RGB565 dark grey keeps both endpoints visible at zero charge. */
+    GREY = 0x7bef,
+    /* RGB565 white gives all readings maximum contrast. */
+    WHITE = 0xffff,
+    /* RGB565 black clears unused pixels and the unfilled arc. */
+    BLACK = 0,
+    /* Five bitmap columns fit the original six-column character pitch. */
+    WIDTH = 5,
+    /* Seven bitmap rows leave one blank row in the original eight-row cell. */
+    HEIGHT = 7,
+    /* One blank column separates adjacent glyphs at every scale. */
+    PITCH = WIDTH + 1,
+};
+
+/* Each column uses its lowest bit for the top pixel so the original
+   five-column digits and units can be enlarged without a font library. */
+static const uint8_t glyphs[][WIDTH] = {
+    {0x3e,0x51,0x49,0x45,0x3e}, {0,0x42,0x7f,0x40,0},
+    {0x42,0x61,0x51,0x49,0x46}, {0x21,0x41,0x45,0x4b,0x31},
+    {0x18,0x14,0x12,0x7f,0x10}, {0x27,0x45,0x45,0x45,0x39},
+    {0x3c,0x4a,0x49,0x49,0x30}, {1,0x71,9,5,3},
+    {0x36,0x49,0x49,0x49,0x36}, {6,0x49,0x49,0x29,0x1e},
+    {0,0x60,0x60,0,0}, {8,8,8,8,8}, {0x23,0x13,8,0x64,0x62},
+    {0x7e,0x11,0x11,0x11,0x7e}, {0x1f,0x20,0x40,0x20,0x1f},
+};
+static const char symbols[] = "0123456789.-%AV";
+
+void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volts)
+{
+    /* Preserve the original decimal precision and unit suffixes so readings
+       round independently of the integer capacity indicator. */
+    snprintf(screen->labels[0], sizeof(screen->labels[0]), "%.1f%%", charge);
+    snprintf(screen->labels[1], sizeof(screen->labels[1]), "%.2fA", amps);
+    snprintf(screen->labels[2], sizeof(screen->labels[2]), "%.2fV", volts);
+
+    /* Limit the sweep to the dial and truncate percent before scaling
+       because the original arc accepts integer charge values. */
+    int percent = (int)fminf(FULL, fmaxf(0, charge));
+    screen->endpoint = START + percent * (END - START) / FULL;
+    screen->color = charge >= HIGH ? GREEN_YELLOW : charge >= LOW ? ORANGE : RED;
+}
+
+void dashboard_row(const dashboard_t *screen, int y, uint16_t *row)
+{
+    /* Use the original vertical centers in pixels and enlargement factors
+       to keep the smaller charge above the current and voltage readings. */
+    static const int centers[] = {45, 100, 165};
+    static const int scales[] = {3, 4, 4};
+
+    /* Clear the row and evaluate angles only inside the narrow dial band
+       to keep the cost of trigonometry low on the microcontroller. */
+    int dy = y - CENTER;
+    for (int x = 0; x < CENTER * 2; x++) {
+        row[x] = BLACK;
+        int dx = x - CENTER;
+        int radius = dx * dx + dy * dy;
+        if (radius < INNER * INNER || radius > OUTER * OUTER) {
+            continue;
+        }
+        /* Measure clockwise from bottom and wrap negative angles into
+           the positive sweep so the top of the dial reads 180 degrees. */
+        float angle = atan2f(-dx, dy) * (180.0f / (float)M_PI);
+        if (angle < 0) {
+            angle += 360;
+        }
+        if (fabsf(angle - START) <= TICK || fabsf(angle - END) <= TICK) {
+            row[x] = GREY;
+        } else if (angle >= START && angle <= screen->endpoint) {
+            row[x] = screen->color;
+        }
+    }
+
+    /* Center each complete cell string and expand its active bitmap row
+       directly into the transfer buffer to avoid a full framebuffer. */
+    for (int i = 0; i < 3; i++) {
+        int scale = scales[i];
+        int offset = y - centers[i] + (HEIGHT + 1) * scale / 2;
+        if (offset < 0 || offset >= HEIGHT * scale) {
+            continue;
+        }
+        const char *label = screen->labels[i];
+        int width = (int)strlen(label) * PITCH;
+        int left = CENTER - width * scale / 2;
+        for (int x = 0; x < CENTER * 2; x++) {
+            int column = (x - left) / scale;
+            if (x < left || column >= width || column % PITCH >= WIDTH) {
+                continue;
+            }
+            /* Skip unsupported characters to keep invalid readings from
+               indexing outside the bitmap table. */
+            const char *symbol = strchr(symbols, label[column / PITCH]);
+            if (symbol && (glyphs[symbol - symbols][column % PITCH] & (1 << (offset / scale)))) {
+                row[x] = WHITE;
+            }
+        }
+    }
+}

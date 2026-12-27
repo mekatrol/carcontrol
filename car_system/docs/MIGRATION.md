@@ -15,13 +15,13 @@ RGB565 rows through a reusable DMA buffer. The physical display passed
 the solid-color and orientation tests. A one-pixel circular outline sits
 four pixels inside the edge so the round screen shows the full ring.
 
-## 2. Draw the dashboard
+## 2. Draw the dashboard — implemented, physical comparison pending
 
-Use arc.cpp and TextString.cpp as behavior references. Draw the capacity
-arc and centered charge, current and voltage labels using original bitmap
-digits and unit glyphs. Test with fixed values before connecting a shunt.
-Check empty and full charge, negative current, rounding and shorter labels
-replacing longer ones. Compare the result against the original display.
+The S3 cycles through five fixed readings every three seconds. The C renderer
+uses the original clockwise arc, thresholds, bitmap glyphs and centered labels.
+Host checks passed for empty and full charge, negative current, rounding,
+color thresholds and clearing shorter labels. Compare the five frames against
+the original display on hardware before connecting a shunt.
 
 ## 3. Touch
 

@@ -1,4 +1,4 @@
-#include <stdlib.h>
+#include "dashboard.h"
 #include <limits.h>
 #include "panel.h"
 #include "driver/gpio.h"
@@ -18,22 +18,8 @@ enum {
     RESET_MS = 20,
     /* Allow 120 ms for reset and sleep exit before further commands. */
     SETTLE_MS = 120,
-    /* Show each color for 1000 ms so the operator can inspect it. */
-    FRAME_MS = 1000,
-    /* Leave four pixels clear of the bezel so the entire ring is visible. */
-    RADIUS = SIDE / 2 - 4,
-    /* A single pixel of radial thickness checks fine detail. */
-    INNER_RADIUS = RADIUS - 1,
-    /* A 24-pixel mark reaches inside the circular viewing area. */
-    MARK = 24,
-    /* Each RGB565 mask isolates one channel to reveal wiring or order errors. */
-    RED = 0xf800,
-    GREEN = 0x07e0,
-    BLUE = 0x001f,
-    /* All channels on reveal dead pixels against a bright background. */
-    WHITE = 0xffff,
-    /* All channels off reveal stuck pixels and light leakage. */
-    BLACK = 0,
+    /* Hold each sample for three seconds to allow visual comparison. */
+    FRAME_MS = 3000,
 };
 
 /* Keep one aligned row in internal RAM so DMA can reuse it after each write. */
@@ -102,7 +88,7 @@ static void initialize(spi_device_handle_t device, int dc)
     command(device, dc, display_on, NULL, 0);
 }
 
-static void draw(spi_device_handle_t device, int dc, uint16_t color, bool marks)
+static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen)
 {
     /* Both address ranges use inclusive big-endian endpoints. The high
        bytes are zero because all coordinates fit in one byte. */
@@ -115,30 +101,12 @@ static void draw(spi_device_handle_t device, int dc, uint16_t color, bool marks)
     command(device, dc, rows, bounds, sizeof(bounds));
     command(device, dc, write_pixels, NULL, 0);
 
-    /* Use doubled coordinates to center the circle between the two middle
-       pixels. Squared distances avoid rounding errors from square roots. */
+    /* Replace every pixel so shorter labels erase the entire old footprint. */
     for (int y = 0; y < SIDE; y++) {
+        dashboard_row(screen, y, row);
+        /* Swap the CPU words so SPI sends each high byte first. */
         for (int x = 0; x < SIDE; x++) {
-            uint16_t pixel = color;
-            if (marks) {
-                int dx = 2 * x - (SIDE - 1);
-                int dy = 2 * y - (SIDE - 1);
-                int distance = dx * dx + dy * dy;
-                if (distance <= 4 * RADIUS * RADIUS &&
-                    distance > 4 * INNER_RADIUS * INNER_RADIUS) {
-                    pixel = WHITE;
-                } else if (distance <= 4 * INNER_RADIUS * INNER_RADIUS) {
-                    /* Four equal ticks point inward from the ring. Their
-                       colors identify each direction even if axes are swapped. */
-                    if (abs(dx) < MARK && abs(dy) > 2 * (INNER_RADIUS - MARK)) {
-                        pixel = dy < 0 ? RED : BLUE;
-                    } else if (abs(dy) < MARK && abs(dx) > 2 * (INNER_RADIUS - MARK)) {
-                        pixel = dx < 0 ? GREEN : WHITE;
-                    }
-                }
-            }
-            /* Swap the little-endian CPU word so SPI sends its high byte first. */
-            row[x] = __builtin_bswap16(pixel);
+            row[x] = __builtin_bswap16(row[x]);
         }
         /* The controller advances to the next row after the last column. */
         send(device, dc, true, row, sizeof(row));
@@ -181,17 +149,24 @@ void panel_test(int light, int dc, int cs, int clock, int data, int reset)
     spi_device_handle_t device;
     ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &config, &device));
     initialize(device, dc);
-    draw(device, dc, BLACK, false);
-    ESP_ERROR_CHECK(gpio_set_level(light, 1));
-
-    /* Repeat the solid frames and orientation chart for hands-free inspection. */
-    static const uint16_t colors[] = {BLACK, WHITE, RED, GREEN, BLUE};
+    /* Cycle through the endpoints, a shorter reading and both color
+       boundaries so the display can be checked without a shunt. */
+    static const float samples[][3] = {
+        {100, -12.34f, 13.26f},
+        {0, 0, 9.5f},
+        {29.96f, -1.236f, 12.346f},
+        {30, 2.5f, 12.8f},
+        {60, 1.25f, 13.1f},
+    };
     for (;;) {
-        for (size_t i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
-            draw(device, dc, colors[i], false);
+        for (size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); i++) {
+            /* Prepare text once per frame to avoid formatting on each row. */
+            dashboard_t screen;
+            dashboard_prepare(&screen, samples[i][0], samples[i][1], samples[i][2]);
+            draw(device, dc, &screen);
+            /* Reveal the first complete frame after reset to hide stale pixels. */
+            ESP_ERROR_CHECK(gpio_set_level(light, 1));
             vTaskDelay(pdMS_TO_TICKS(FRAME_MS));
         }
-        draw(device, dc, BLACK, true);
-        vTaskDelay(pdMS_TO_TICKS(FRAME_MS));
     }
 }
