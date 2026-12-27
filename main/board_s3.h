@@ -22,6 +22,29 @@ enum {
     TOUCH_RESET = 13,
     /* GPIO5 signals new reports so idle reads can sleep. */
     TOUCH_IRQ = 5,
-    /* GPIO18 receives shunt text on UART1. */
+    /* GPIO15 feeds channel 4 of the second analog-to-digital converter.
+     * A 10 kΩ resistor pulls the input toward 3.3 V. Closing switch A
+     * connects it to ground through 10 kΩ and closing B uses 4.7 kΩ.
+     * These paths give four distinct voltages so one pin can report
+     * either switch, both switches, or neither. */
+    SWITCH_AB_ADC = 15,
+    /* GPIO16 drives IO board output 1. Its own pin lets the controller
+     * hold a steady on/off level or send timed colour data to a WS2812B
+     * LED string independently of the other outputs. */
+    IO_OUTPUT_1 = 16,
+    /* GPIO17 drives IO board output 2. A separate pin lets this channel
+     * switch a device on or off or send WS2812B LED colour data while
+     * output 1 serves a different device. */
+    IO_OUTPUT_2 = 17,
+    /* GPIO18 receives VE.Direct text on serial port UART1 so the
+     * controller can read battery measurements from the shunt. */
     VE_RX = 18,
+    /* GPIO21 drives IO board output 3. This dedicated pin lets the
+     * controller switch a device on or off or send colour data to a
+     * third WS2812B LED string when all three outputs drive LEDs. */
+    IO_OUTPUT_3 = 21,
+    /* GPIO33 reads switch C directly because only two switches need
+     * to share an input. Enable the internal pull-up to hold the pin
+     * high when open. Closing the switch connects it to ground. */
+    SWITCH_C = 33,
 };
