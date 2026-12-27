@@ -1,6 +1,10 @@
 #include "menu.h"
 #include <stdlib.h>
 
+#ifndef PANEL_SUBMENU_ENABLED
+#define PANEL_SUBMENU_ENABLED 0
+#endif
+
 enum {
     /* Two seconds distinguish navigation from a short tap. */
     HOLD_MS = 2000,
@@ -137,7 +141,9 @@ void menu_update(menu_t *menu, const touch_event_t *event, int64_t now)
     }
     /* Leave the opening contact unarmed so its release cannot select a light. */
     if (menu->page == HOME) {
+#if PANEL_SUBMENU_ENABLED
         menu->page = LIGHTS;
+#endif
         return;
     }
     /* Arm holds anywhere and remember a button only inside its outline. */
