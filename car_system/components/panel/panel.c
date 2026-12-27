@@ -107,11 +107,41 @@ static void initialize(spi_device_handle_t device, int dc)
     command(device, dc, display_on, NULL, 0);
 }
 
+enum {
+    CHECK_X = SIDE / 2,
+    CHECK_Y = SIDE - 36,
+    CHECK_RADIUS = 23,
+    TOUCH_RADIUS = 36,
+};
+
+static void draw_padlock(int y)
+{
+    int dy = y - CHECK_Y;
+    if (abs(dy) > CHECK_RADIUS) {
+        return;
+    }
+    for (int dx = -CHECK_RADIUS; dx <= CHECK_RADIUS; dx++) {
+        const int radius = 10;
+        int corner_x = abs(dx) - (CHECK_RADIUS - radius);
+        int corner_y = abs(dy) - (CHECK_RADIUS - radius);
+        if (corner_x > 0 && corner_y > 0 &&
+            corner_x * corner_x + corner_y * corner_y > radius * radius) {
+            continue;
+        }
+        bool shackle = dy <= 0 && abs(dx) <= 10 && dy >= -16 &&
+                       (abs(dx) >= 7 || dy <= -13);
+        bool body = abs(dx) <= 14 && dy >= -4 && dy <= 15;
+        bool keyhole = abs(dx) <= 2 && dy >= 2 && dy <= 10;
+        row[CHECK_X + dx] = (shackle || (body && !keyhole)) ? 0x249f : 0x4208;
+    }
+}
+
 /* Replace the entire display on device using the dc selection pin, prepared
    screen and current menu. Reset the write window to the full panel so old
    pixels disappear. Convert each row to high byte first and send it before
    reusing the shared buffer. Only the display task may call this function. */
-static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen, const menu_t *menu)
+static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen, const menu_t *menu,
+                 bool keep_awake)
 {
     /* Both address ranges use inclusive big-endian endpoints. The high
        bytes are zero because all coordinates fit in one byte. */
@@ -127,6 +157,9 @@ static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen, 
     /* Replace every pixel so shorter labels erase the entire old footprint. */
     for (int y = 0; y < SIDE; y++) {
         dashboard_row(screen, menu, y, row);
+        if (menu->page == HOME && keep_awake) {
+            draw_padlock(y);
+        }
         /* Swap the CPU words so SPI sends each high byte first. */
         for (int x = 0; x < SIDE; x++) {
             row[x] = __builtin_bswap16(row[x]);
@@ -275,6 +308,16 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     /* Use elapsed milliseconds so wall clock changes cannot affect taps. */
     int64_t now = esp_timer_get_time() / US_PER_MS;
     int64_t next_sample = now + FRAME_MS;
+    const int idle_ms = 60000;
+    const int wake_guard_ms = 3000;
+    int64_t last_touch = now;
+    int64_t accept_after = now;
+    bool waking = false;
+    bool pressed = false;
+    bool keep_awake = false;
+    bool home_hold = false;
+    int64_t hold_started = 0;
+    const int lock_hold_ms = 3000;
     for (;;) {
         /* Use the current charge colour for both versions of the dial. */
         dashboard_t screen;
@@ -288,18 +331,81 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
         if (menu.page != HOME) {
             dashboard_set_percent(&screen, menu_percent(&menu, now));
         }
-        draw(device, dc, &screen, &menu);
+        if (!keep_awake) {
+            int64_t elapsed = pressed || waking ? 0 : now - last_touch;
+            screen.idle_percent = 100 - elapsed * 100 / idle_ms;
+        }
+        draw(device, dc, &screen, &menu, keep_awake);
         /* Reveal the completed frame so startup hides stale pixels. */
         ESP_ERROR_CHECK(gpio_set_level(light, 1));
 
+        if (waking) {
+            now = esp_timer_get_time() / US_PER_MS;
+            last_touch = now;
+            accept_after = now + wake_guard_ms;
+            waking = false;
+        }
+
         /* Wake early on either stable edge so taps do not wait for redraws. */
         timed_edge_t edge;
-        int wait_ms = menu.page == HOME ? FRAME_MS : MENU_MS;
+        /* Refresh the countdown once per second between demo readings. */
+        int wait_ms = keep_awake ? FRAME_MS : 1000;
+        if (menu.page != HOME || home_hold) {
+            wait_ms = MENU_MS;
+        }
         bool changed = xQueueReceive(edges, &edge, pdMS_TO_TICKS(wait_ms)) == pdTRUE;
         /* Use detection time for queued contacts and current time for ticks
            so a pending release can still complete a short tap. */
         now = esp_timer_get_time() / US_PER_MS;
-        menu_update(&menu, changed ? &edge.event : NULL, changed ? edge.time_ms : now);
+        if (changed) {
+            pressed = edge.event.pressed;
+            last_touch = now;
+            if (edge.time_ms < accept_after) {
+                changed = false;
+            }
+        }
+        int64_t event_time = changed ? edge.time_ms : now;
+        if (home_hold && event_time - hold_started >= lock_hold_ms) {
+            keep_awake = true;
+            home_hold = false;
+        }
+        if (changed && pressed && menu.page == HOME) {
+            bool on_lock = abs(edge.event.x - CHECK_X) <= TOUCH_RADIUS &&
+                           abs(edge.event.y - CHECK_Y) <= TOUCH_RADIUS;
+            if (keep_awake && on_lock) {
+                keep_awake = false;
+            } else if (keep_awake) {
+                menu_update(&menu, &edge.event, event_time);
+            } else {
+                /* Defer opening the menu until a short home tap ends. */
+                home_hold = true;
+                hold_started = event_time;
+            }
+        } else if (changed && home_hold) {
+            home_hold = false;
+            touch_event_t tap = edge.event;
+            tap.pressed = true;
+            menu_update(&menu, &tap, event_time);
+        } else {
+            menu_update(&menu, changed ? &edge.event : NULL, event_time);
+        }
+        if (!keep_awake && !pressed && now - last_touch >= idle_ms) {
+            ESP_ERROR_CHECK(gpio_set_level(light, 0));
+            command(device, dc, 0x28, NULL, 0);
+            command(device, dc, 0x10, NULL, 0);
+            vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
+
+            /* Consume the wake press and block until the next contact. */
+            do {
+                xQueueReceive(edges, &edge, portMAX_DELAY);
+            } while (!edge.event.pressed);
+            pressed = true;
+            command(device, dc, 0x11, NULL, 0);
+            vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
+            command(device, dc, 0x29, NULL, 0);
+            now = esp_timer_get_time() / US_PER_MS;
+            waking = true;
+        }
         /* Advance on elapsed time so taps cannot accelerate the demo. */
         if (now >= next_sample) {
             index = (index + 1) % sample_count;

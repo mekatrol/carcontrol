@@ -7,6 +7,8 @@ typedef struct {
     char labels[3][16];
     /* Clockwise endpoint in whole degrees from the bottom of the screen. */
     int endpoint;
+    /* Remaining idle time as a percentage of the lower arc. */
+    int idle_percent;
     /* RGB565 fill selected from the unrounded charge percentage. */
     uint16_t color;
 } dashboard_t;

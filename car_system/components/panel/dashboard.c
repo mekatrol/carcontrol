@@ -79,6 +79,7 @@ void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volt
     /* Limit the sweep to the dial and truncate percent before scaling
        because the original arc accepts integer charge values. */
     int percent = (int)fminf(FULL, fmaxf(0, charge));
+    screen->idle_percent = 0;
     dashboard_set_percent(screen, percent);
     screen->color = charge >= HIGH ? GREEN_YELLOW : charge >= LOW ? ORANGE : RED;
 }
@@ -111,7 +112,11 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
         if (angle < 0) {
             angle += 360;
         }
-        if (fabsf(angle - START) <= TICK || fabsf(angle - END) <= TICK) {
+        if (angle < START || angle > END) {
+            float distance = angle > END ? angle - END : angle + 360 - END;
+            row[x] = distance * FULL < screen->idle_percent * (360 - END + START)
+                     ? RED : GREY;
+        } else if (fabsf(angle - START) <= TICK || fabsf(angle - END) <= TICK) {
             row[x] = GREY;
         } else if (angle >= START && angle <= screen->endpoint) {
             row[x] = screen->color;
