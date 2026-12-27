@@ -1,4 +1,5 @@
 {
+    "cmake.configureOnOpen": false,
     "idf.currentSetup": "/home/dad/.espressif/v6.0.2/esp-idf",
     // Treat the public headers as C when the editor has no source-file context.
     "files.associations": {
