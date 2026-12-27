@@ -8,7 +8,9 @@ typedef enum {
     /* Main controls operate the cargo and rack lights. */
     LIGHTS,
     /* Colour controls select one strip colour at a time. */
-    RGB
+    RGB,
+    /* Live switch diagnostics return directly to the dashboard. */
+    DEBUG
 } page_t;
 
 typedef struct {
@@ -23,6 +25,14 @@ typedef struct {
 typedef struct {
     /* Current page determines the controls and navigation destination. */
     page_t page;
+    /* Pending first home tap allows a second contact to select diagnostics. */
+    bool pending;
+    /* Stable closure bits for A, B and C, valid only when ready. */
+    unsigned contacts;
+    /* Latest GPIO15 millivolts, negative until the converter responds. */
+    int mv;
+    /* Prevent startup from being displayed as three open contacts. */
+    bool ready;
     /* Keep light settings across navigation and inactivity. */
     lights_t lights;
     /* Only a fresh menu press arms a tap or hold. */
@@ -41,16 +51,16 @@ typedef struct {
    trigger navigation even when the touch level stays unchanged.
 
    Pass the current time in now, using the same monotonic clock in milliseconds.
-   A home press opens the lights menu and consumes its release. A short
+   A home tap schedules Lights unless another tap selects Debug. A short
    menu tap activates the button under the press on release, since release
    coordinates may be missing. A two-second hold goes back one level once.
-   Each edge resets inactivity. After 20 idle seconds either menu returns
-   home. Navigation preserves the stored light settings. */
+   Each edge resets inactivity. Lights and RGB return home after 20 idle seconds.
+   Debug stays open until the next press returns home. Navigation preserves the stored light settings. */
 void menu_update(menu_t *menu, const touch_event_t *event, int64_t now);
 
 /* Return the whole percentage of inactivity time remaining for the dial.
    Call after menu_update with the same monotonic millisecond timestamp now
-   while a menu is visible, so an expired menu has already returned home.
+   while Lights or RGB is visible, so an expired menu has already returned home.
    An armed contact keeps the dial at 100 percent. Otherwise the percentage
    falls from 100 to 1 as the 20-second interval elapses. */
 int menu_percent(const menu_t *menu, int64_t now);

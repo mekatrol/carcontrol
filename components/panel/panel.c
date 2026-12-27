@@ -359,7 +359,8 @@ static void set_sleep_policy(bool sleeping)
    on startup, wake and sleep, blocking this task. Select live or demo readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. */
-void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor)
+void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor,
+               bool (*snapshot)(unsigned *mask, int *mv))
 {
     /* Configure the control lines separately from the SPI peripheral so
        the backlight stays off while reset clears the display memory. */
@@ -483,12 +484,16 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
             dashboard_prepare(&screen, samples[index][DEMO_CHARGE], samples[index][DEMO_CURRENT], samples[index][DEMO_VOLTAGE]);
         }
         /* Replace only the sweep so the countdown retains the charge colour. */
-        if (menu.page != HOME) {
+        if (menu.page == LIGHTS || menu.page == RGB) {
             dashboard_set_percent(&screen, menu_percent(&menu, now));
         }
-        if (!keep_awake) {
+        if (menu.page != DEBUG && !keep_awake) {
             int64_t elapsed = pressed || waking ? 0 : now - last_touch;
             screen.idle_percent = 100 - elapsed * 100 / idle_ms;
+        }
+        /* Freeze both readings for the frame so rows agree during a transition. */
+        if (menu.page == DEBUG) {
+            menu.ready = snapshot(&menu.contacts, &menu.mv);
         }
         draw(device, dc, &screen, &menu, keep_awake);
         /* Reveal the completed frame so startup hides stale pixels. */
@@ -514,7 +519,7 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
         timed_edge_t edge;
         /* Refresh the countdown once per second between demo readings. */
         int wait_ms = keep_awake ? FRAME_MS : 1000;
-        if (menu.page != HOME || home_hold) {
+        if (menu.page != HOME || home_hold || menu.pending) {
             wait_ms = MENU_MS;
         }
         /* Shorten the normal sleep when a report will expire sooner so
@@ -529,7 +534,7 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
         /* Limit the wait to the idle deadline so drawing time cannot
            extend the countdown. Poll for a queued touch even at expiry
            so a press during drawing can still prevent sleep. */
-        if (!keep_awake && !pressed) {
+        if (menu.page != DEBUG && !keep_awake && !pressed) {
             int64_t remaining_ms = last_touch + idle_ms - esp_timer_get_time() / US_PER_MS;
             if (remaining_ms < wait_ms) {
                 wait_ms = remaining_ms > 0 ? remaining_ms : 0;
@@ -550,31 +555,46 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
             }
         }
         int64_t event_time = changed ? edge.time_ms : now;
-        if (home_hold && event_time - hold_started >= lock_hold_ms) {
+        if (home_hold && !keep_awake && event_time - hold_started >= lock_hold_ms) {
+            menu.pending = false;
             keep_awake = true;
             home_hold = false;
         }
         if (changed && pressed && menu.page == HOME) {
             bool on_lock = abs(edge.event.x - CHECK_X) <= TOUCH_RADIUS &&
                            abs(edge.event.y - CHECK_Y) <= TOUCH_RADIUS;
+            /* Reserve the lock control for unlocking even between taps. */
             if (keep_awake && on_lock) {
+                menu.pending = false;
                 keep_awake = false;
-            } else if (keep_awake) {
-                menu_update(&menu, &edge.event, event_time);
             } else {
                 /* Defer opening the menu until a short home tap ends. */
+                /* A second press inside the window reserves the pending tap
+                   until release, even if the finger stays down briefly. */
+                if (menu.pending) {
+                    menu_update(&menu, NULL, event_time);
+                    if (menu.page != HOME) {
+                        menu_update(&menu, &edge.event, event_time);
+                        continue;
+                    }
+                }
                 home_hold = true;
                 hold_started = event_time;
             }
         } else if (changed && home_hold) {
             home_hold = false;
+            /* Count the second tap from its press so release latency cannot
+               expire a gesture already accepted inside the double-tap window. */
+            if (menu.pending) {
+                menu.activity = event_time;
+            }
             touch_event_t tap = edge.event;
             tap.pressed = true;
             menu_update(&menu, &tap, event_time);
-        } else {
+        } else if (!home_hold) {
             menu_update(&menu, changed ? &edge.event : NULL, event_time);
         }
-        if (!keep_awake && !pressed && now - last_touch >= idle_ms) {
+        if (menu.page != DEBUG && !keep_awake && !pressed && now - last_touch >= idle_ms) {
             /* Wait for darkness before stopping scanning so the image stays
                visible throughout the fade and the next frame can fade in. */
             ESP_ERROR_CHECK(ledc_set_fade_time_and_start(channel.speed_mode, channel.channel,

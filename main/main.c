@@ -17,7 +17,7 @@
 static void display(void *supervisor) {
   /* Keep SPI ownership here so frames cannot overlap. */
   panel_run(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET,
-            supervisor);
+            supervisor, switches_snapshot);
 }
 #endif
 

@@ -10,6 +10,10 @@ enum {
   SWITCH_C_CLOSED = 4,
 };
 
+/* Supply writable mask and mv pointers for a nonblocking display poll.
+   Returns mask readiness and always writes GPIO15 millivolts or -1 at startup. */
+bool switches_snapshot(unsigned *mask, int *mv);
+
 /* Call once during S3 startup to launch the GPIO15 and GPIO33 reader. Returns after
    task creation. Startup errors abort because input would be unavailable. */
 void switches_start(void);

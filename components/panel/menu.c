@@ -9,6 +9,8 @@
 enum {
   /* Two seconds distinguish navigation from a short tap. */
   HOLD_MS = 2000,
+  /* Allow 350 milliseconds between home taps to distinguish a double tap. */
+  DOUBLE_MS = 350,
   /* Twenty seconds of inactivity close either menu. */
   TIMEOUT_MS = 20000,
   /* Four equally spaced controls occupy the dial quadrants. */
@@ -113,6 +115,21 @@ static void activate(menu_t *menu) {
    timing and stored light settings in place, consuming opening and hold
    contacts. */
 void menu_update(menu_t *menu, const touch_event_t *event, int64_t now) {
+  /* Keep diagnostics open until a fresh press. Consume it here so its
+     release cannot start a new home gesture or operate a light. */
+  if (menu->page == DEBUG) {
+    if (event && event->pressed) {
+      menu->page = HOME;
+      menu->activity = now;
+    }
+    return;
+  }
+  /* Resolve the first tap before processing a later, independent contact. */
+  if (menu->pending && now - menu->activity >= DOUBLE_MS) {
+    menu->pending = false;
+    menu->page = LIGHTS;
+    menu->activity = now;
+  }
   /* Expire idle menus before interpreting a new press on the home screen. */
   if (!menu->armed && now - menu->activity >= TIMEOUT_MS) {
     menu->page = HOME;
@@ -140,7 +157,12 @@ void menu_update(menu_t *menu, const touch_event_t *event, int64_t now) {
   /* Leave the opening contact unarmed so its release cannot select a light. */
   if (menu->page == HOME) {
 #if PANEL_SUBMENU_ENABLED
-    menu->page = LIGHTS;
+    if (menu->pending) {
+      menu->page = DEBUG;
+      menu->pending = false;
+    } else {
+      menu->pending = true;
+    }
 #endif
     return;
   }

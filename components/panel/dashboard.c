@@ -58,8 +58,14 @@ static const uint8_t glyphs[][WIDTH] = {
     {0x36,0x49,0x49,0x49,0x36}, {6,0x49,0x49,0x29,0x1e},
     {0,0x60,0x60,0,0}, {8,8,8,8,8}, {0x23,0x13,8,0x64,0x62},
     {0x7e,0x11,0x11,0x11,0x7e}, {0x1f,0x20,0x40,0x20,0x1f},
+    /* Extend the five-column font for pin names, contact states and exit hint. */
+    {127,65,65,65,62},{127,73,73,73,54},{62,65,65,65,34},
+    {127,9,9,9,6},{0,65,127,65,0},{127,9,9,9,1},
+    {62,65,65,65,62},{127,2,4,8,127},{62,65,73,73,122},
+    {127,8,8,8,127},{127,64,64,64,64},{127,73,73,73,65},
+    {38,73,73,73,50},{127,2,12,2,127},{63,64,64,64,63},{1,1,127,1,1},
 };
-static const char symbols[] = "0123456789.-%AV";
+static const char symbols[] = "0123456789.-%AVDBCPIFONGHLESMUT";
 
 /* Convert percent in the range 0 through 100 to a whole-degree endpoint
    in screen. Scale from the first tick rather than zero so charge and time
@@ -115,6 +121,10 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
     int dy = y - CENTER;
     for (int x = 0; x < CENTER * 2; x++) {
         row[x] = BLACK;
+        /* Leave the rim clear during diagnostics because neither timer runs. */
+        if (menu->page == DEBUG) {
+            continue;
+        }
         int dx = x - CENTER;
         int radius = dx * dx + dy * dy;
         if (radius < INNER * INNER || radius > OUTER * OUTER) {
@@ -138,7 +148,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
     }
 
     /* Reuse the charge dial for the menu border and replace the text. */
-    if (menu->page != HOME) {
+    if (menu->page == LIGHTS || menu->page == RGB) {
         menu_row(menu, y, row);
         return;
     }
@@ -146,7 +156,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
     /* Fit a red warning triangle below the voltage and above the dial.
        Each row stores the half-width in pixels of the outline and the
        central exclamation mark so the icon needs no extra framebuffer. */
-    if (screen->stale) {
+    if (menu->page == HOME && screen->stale) {
         /* Start at pixel 191 to leave space below the voltage digits. */
         const int top = 191;
         /* Use a 19-pixel height for a readable symbol inside the dial. */
@@ -170,15 +180,55 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
         }
     }
 
+    /* Share the dashboard font and clipping so diagnostics fit the round dial. */
+    const char *labels[] = {screen->labels[0], screen->labels[1], screen->labels[2]};
+    const int *positions = centers;
+    const int *sizes = scales;
+    size_t count = sizeof(centers) / sizeof(centers[0]);
+    char voltage[16];
+    /* Keep the pin and its voltage together above the two independent states.
+       Pixel centers leave room for the round bezel and the exit hint. */
+    static const int debug_y[] = {39, 72, 99, 125, 151, 177, 201};
+    /* Double the five-column font for readings and triple it for voltage. */
+    static const int debug_scale[] = {2, 2, 3, 2, 2, 2, 2};
+    /* Match the sampler's A, B and C closure bits in display order. */
+    static const unsigned bits[] = {1, 2, 4};
+    const char *debug[] = {"DEBUG", "GPIO15", voltage, "A  OFF", "B  OFF",
+                           "GPIO33 C OFF", "TAP HOME"};
+    if (menu->page == DEBUG) {
+        /* Show the calibrated value in millivolts to preserve ADC precision. */
+        snprintf(voltage, sizeof(voltage), "%d MV", menu->mv);
+        if (menu->mv < 0) {
+            debug[2] = "-- MV";
+        }
+        /* Mark uninitialized inputs explicitly until both pins settle. */
+        if (!menu->ready) {
+            debug[3] = "A  --";
+            debug[4] = "B  --";
+            debug[5] = "GPIO33 C --";
+        } else {
+            if (menu->contacts & bits[0]) debug[3] = "A  ON";
+            if (menu->contacts & bits[1]) debug[4] = "B  ON";
+            if (menu->contacts & bits[2]) debug[5] = "GPIO33 C ON";
+        }
+        positions = debug_y;
+        sizes = debug_scale;
+        count = sizeof(debug_y) / sizeof(debug_y[0]);
+    }
     /* Center each complete cell string and expand its active bitmap row
        directly into the transfer buffer to avoid a full framebuffer. */
-    for (size_t i = 0; i < sizeof(centers) / sizeof(centers[0]); i++) {
-        int scale = scales[i];
-        int offset = y - centers[i] + (HEIGHT + 1) * scale / 2;
+    for (size_t i = 0; i < count; i++) {
+        int scale = sizes[i];
+        int offset = y - positions[i] + (HEIGHT + 1) * scale / 2;
         if (offset < 0 || offset >= HEIGHT * scale) {
             continue;
         }
-        const char *label = screen->labels[i];
+        const char *label = menu->page == DEBUG ? debug[i] : labels[i];
+        /* Highlight closed contacts while retaining explicit ON and OFF text. */
+        uint16_t ink = screen->stale ? RED : WHITE;
+        if (menu->page == DEBUG) {
+            ink = strstr(label, "ON") ? GREEN_YELLOW : WHITE;
+        }
         int width = (int)strlen(label) * PITCH;
         int left = CENTER - width * scale / 2;
         for (int x = 0; x < CENTER * 2; x++) {
@@ -190,7 +240,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
                indexing outside the bitmap table. */
             const char *symbol = strchr(symbols, label[column / PITCH]);
             if (symbol && (glyphs[symbol - symbols][column % PITCH] & (1 << (offset / scale)))) {
-                row[x] = screen->stale ? RED : WHITE;
+                row[x] = ink;
             }
         }
     }

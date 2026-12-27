@@ -28,7 +28,8 @@ void panel_start_input(void);
    on startup, wake and sleep, blocking this task. Select live or demo readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. */
-void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor);
+void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor,
+               bool (*snapshot)(unsigned *mask, int *mv));
 
 /* Register the optional BLE power callback once before starting the display
    task. Use a permanent function or NULL for a build without Bluetooth.

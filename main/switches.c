@@ -32,6 +32,8 @@ enum {
 };
 
 /* Publish all closures in one operation so readers see a coherent pair. */
+/* Publish each calibrated sample independently so small changes remain visible. */
+static atomic_int voltage_mv = -1;
 static atomic_uint state = UNKNOWN;
 
 /* Copy the stable three-switch mask into caller-owned writable storage without waiting.
@@ -43,6 +45,13 @@ bool switches_read(unsigned *mask) {
     return false;
   *mask = value;
   return true;
+}
+
+/* Copy the latest millivolts and stable mask into display-owned storage without
+   waiting for the sampler. A negative voltage indicates no valid sample yet. */
+bool switches_snapshot(unsigned *mask, int *mv) {
+  *mv = atomic_load(&voltage_mv);
+  return switches_read(mask);
 }
 
 /* Decode a nonnegative calibrated voltage in millivolts during sampling.
@@ -114,6 +123,7 @@ static void sample(void *unused) {
       candidate = UNKNOWN;
     } else {
       /* Use elapsed time so scheduling jitter cannot shorten debounce. */
+      atomic_store(&voltage_mv, mv);
       unsigned next = decode(mv);
       int64_t now = esp_timer_get_time();
       if (next != candidate) {
