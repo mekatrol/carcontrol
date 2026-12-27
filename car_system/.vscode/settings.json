@@ -1,3 +1,7 @@
 {
-    "idf.currentSetup": "/home/dad/.espressif/v6.0.2/esp-idf"
+    "idf.currentSetup": "/home/dad/.espressif/v6.0.2/esp-idf",
+    "clangd.path": "/home/dad/.espressif/tools/esp-clang/esp-20.1.1_20250829/esp-clang/bin/clangd",
+    "clangd.arguments": [
+        "--query-driver=/home/dad/.espressif/tools/**/bin/*-elf-gcc"
+    ]
 }

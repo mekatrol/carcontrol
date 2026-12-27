@@ -116,6 +116,7 @@ run_idf() {
 case "$action" in
   set-target)
     mkdir -p .vscode
+    sed -i "s/^  CompilationDatabase: build-.*/  CompilationDatabase: $build_directory/" .clangd
     cat > .vscode/c_cpp_properties.json <<JSON
 {
   "version": 4,

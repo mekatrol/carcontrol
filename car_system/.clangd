@@ -1,0 +1,13 @@
+CompileFlags:
+  CompilationDatabase: build-esp32s3
+  Remove:
+    - -mlongcalls
+    - -fno-shrink-wrap
+    - -fstrict-volatile-bitfields
+    - -fno-tree-switch-conversion
+    - -fzero-init-padding-bits=*
+    - -fno-malloc-dce
+Diagnostics:
+  Includes:
+    # task.h requires FreeRTOS.h to be included first.
+    IgnoreHeader: 'freertos/FreeRTOS\.h'
