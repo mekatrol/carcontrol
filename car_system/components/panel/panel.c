@@ -28,6 +28,9 @@ enum {
     US_PER_MS = 1000,
     /* Hold each sample for three seconds to allow visual comparison. */
     FRAME_MS = 3000,
+    /* Allow five seconds between valid shunt reports before warning that
+       displayed measurements may be outdated. */
+    LINK_TIMEOUT_MS = 5000,
 };
 
 /* Keep one aligned row in internal RAM so DMA can reuse it after each write. */
@@ -207,6 +210,14 @@ static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen, 
     }
 }
 
+typedef struct {
+    /* Validated charge, current and voltage copied together for one frame. */
+    ve_sample_t sample;
+    /* Monotonic milliseconds since boot at publication, paired with the
+       measurements so a concurrent update cannot mix ages and readings. */
+    int64_t received_ms;
+} timed_reading_t;
+
 /* Keep one latest reading so rendering never blocks the serial reader. */
 static QueueHandle_t readings;
 
@@ -266,7 +277,7 @@ void panel_start_input(void)
    requires a valid queue even while it shows demo readings. */
 void panel_init_readings(void) {
     /* Allocate one slot before starting UART so the first sample is retained. */
-    readings = xQueueCreate(1, sizeof(ve_sample_t));
+    readings = xQueueCreate(1, sizeof(timed_reading_t));
     if (!readings) {
         /* Stop startup because publishing requires allocated storage. */
         abort();
@@ -280,7 +291,10 @@ void panel_init_readings(void) {
 void panel_publish(ve_sample_t sample) {
     /* Replace stale data atomically to keep all three measurements together. */
     if (readings) {
-        xQueueOverwrite(readings, &sample);
+        /* Record arrival before copying both fields into the queue so slow
+           rendering cannot extend the lifetime of an old measurement. */
+        timed_reading_t reading = {sample, esp_timer_get_time() / US_PER_MS};
+        xQueueOverwrite(readings, &reading);
     }
 }
 
@@ -373,9 +387,16 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     for (;;) {
         /* Use the current charge colour for both versions of the dial. */
         dashboard_t screen;
-        ve_sample_t live;
-        if (xQueuePeek(readings, &live, 0) == pdTRUE) {
-            dashboard_prepare(&screen, live.charge, live.current, live.voltage);
+        timed_reading_t live;
+        /* Keep the same snapshot for drawing and scheduling so a report
+           arriving mid-frame cannot postpone the displayed sample's expiry. */
+        bool has_live = xQueuePeek(readings, &live, 0) == pdTRUE;
+        if (has_live) {
+            /* Read the clock after the snapshot because the serial task
+               may have published since the previous frame began. */
+            dashboard_prepare(&screen, live.sample.charge, live.sample.current, live.sample.voltage);
+            int64_t age_ms = esp_timer_get_time() / US_PER_MS - live.received_ms;
+            screen.stale = age_ms >= LINK_TIMEOUT_MS;
         } else {
             dashboard_prepare(&screen, samples[index][DEMO_CHARGE], samples[index][DEMO_CURRENT], samples[index][DEMO_VOLTAGE]);
         }
@@ -404,6 +425,15 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
         int wait_ms = keep_awake ? FRAME_MS : 1000;
         if (menu.page != HOME || home_hold) {
             wait_ms = MENU_MS;
+        }
+        /* Shorten the normal sleep when a report will expire sooner so
+           keep-awake mode also redraws at the communication deadline. */
+        if (menu.page == HOME && has_live && !screen.stale) {
+            int64_t remaining_ms = live.received_ms + LINK_TIMEOUT_MS - esp_timer_get_time() / US_PER_MS;
+            if (remaining_ms < wait_ms) {
+                /* An expiry during drawing requires an immediate redraw. */
+                wait_ms = remaining_ms > 0 ? remaining_ms : 0;
+            }
         }
         bool changed = xQueueReceive(edges, &edge, pdMS_TO_TICKS(wait_ms)) == pdTRUE;
         /* Use detection time for queued contacts and current time for ticks

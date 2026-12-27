@@ -1,6 +1,7 @@
 #include "palette.h"
 #include "dashboard.h"
 #include <math.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -90,6 +91,8 @@ void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volt
     /* Limit the sweep to the dial and truncate percent before scaling
        because the original arc accepts integer charge values. */
     int percent = (int)fminf(FULL, fmaxf(0, charge));
+    /* Default to normal labels so a fresh report clears an old warning. */
+    screen->stale = false;
     screen->idle_percent = 0;
     dashboard_set_percent(screen, percent);
     screen->color = charge >= HIGH ? GREEN_YELLOW : charge >= LOW ? ORANGE : RED;
@@ -140,6 +143,33 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
         return;
     }
 
+    /* Fit a red warning triangle below the voltage and above the dial.
+       Each row stores the half-width in pixels of the outline and the
+       central exclamation mark so the icon needs no extra framebuffer. */
+    if (screen->stale) {
+        /* Start at pixel 191 to leave space below the voltage digits. */
+        const int top = 191;
+        /* Use a 19-pixel height for a readable symbol inside the dial. */
+        const int height = 19;
+        /* Use two pixels for the sloped edges and base to keep them visible. */
+        const int stroke = 2;
+        /* End the vertical bar at row 11 to leave a gap above the dot. */
+        const int bar_end = 11;
+        /* Place the dot at rows 13 and 14 to separate it from the base. */
+        const int dot = 13;
+        int line = y - top;
+        if (line >= 0 && line < height) {
+            /* Expand one pixel per side per row to form the triangle. */
+            for (int offset = -line; offset <= line; offset++) {
+                int distance = abs(offset);
+                if (distance > line - stroke || line >= height - stroke ||
+                    (distance < stroke && (line <= bar_end || (line >= dot && line < dot + stroke)))) {
+                    row[CENTER + offset] = RED;
+                }
+            }
+        }
+    }
+
     /* Center each complete cell string and expand its active bitmap row
        directly into the transfer buffer to avoid a full framebuffer. */
     for (size_t i = 0; i < sizeof(centers) / sizeof(centers[0]); i++) {
@@ -160,7 +190,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
                indexing outside the bitmap table. */
             const char *symbol = strchr(symbols, label[column / PITCH]);
             if (symbol && (glyphs[symbol - symbols][column % PITCH] & (1 << (offset / scale)))) {
-                row[x] = WHITE;
+                row[x] = screen->stale ? RED : WHITE;
             }
         }
     }

@@ -9,6 +9,9 @@ typedef struct {
     int endpoint;
     /* Remaining idle time as a percentage of the lower arc. */
     int idle_percent;
+    /* True when the last valid report has expired, selecting red labels
+       and a warning triangle on the home screen. */
+    bool stale;
     /* RGB565 fill selected from the unrounded charge percentage. */
     uint16_t color;
 } dashboard_t;
@@ -20,7 +23,7 @@ void dashboard_set_percent(dashboard_t *screen, int percent);
 /* Prepare screen once per frame so the row renderer can reuse the same
    text and dial settings. Format charge in percent, signed amps in amperes
    and volts in volts. Clamp and truncate charge for the arc while using the
-   original value for colour thresholds and the decimal label. */
+   original value for colour thresholds and the decimal label. Clear stale so the caller can flag expired data. */
 void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volts);
 /* Build one complete scan line from the prepared screen and current menu.
    Pass y from 0 through 239 and a writable row of 240 native RGB565 words.
