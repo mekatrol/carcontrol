@@ -113,7 +113,7 @@ static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen)
     }
 }
 
-void panel_test(int light, int dc, int cs, int clock, int data, int reset)
+void panel_test(int light, int dc, int cs, int clock, int data, int reset, bool (*wait_frame)(int))
 {
     /* Configure the control lines separately from the SPI peripheral so
        the backlight stays off while reset clears the display memory. */
@@ -166,7 +166,8 @@ void panel_test(int light, int dc, int cs, int clock, int data, int reset)
             draw(device, dc, &screen);
             /* Reveal the first complete frame after reset to hide stale pixels. */
             ESP_ERROR_CHECK(gpio_set_level(light, 1));
-            vTaskDelay(pdMS_TO_TICKS(FRAME_MS));
+            /* Advance once on a press or when the demo interval expires. */
+            wait_frame(FRAME_MS);
         }
     }
 }

@@ -4,6 +4,16 @@
 - c code only, no c++ classess
 - avoid using 3rd party libriaries, this should be bare bones firmware (except for needed esp-idf framework)
 
+## Progress
+
+| Phase | Implementation | Verification |
+| --- | --- | --- |
+| 1. Display bring-up | Complete | Solid colors and orientation passed on hardware |
+| 2. Dashboard | Complete | Host checks passed. Five-frame comparison pending |
+| 3. Touch | Complete | S3 build and host checks passed. Touch works on the board |
+| 4. VE.Direct | Next | Confirm wiring before connecting the shunt |
+| 5. Deployment and CAN | Planned | See phase 5 for build and bus checks |
+
 ## 1. Display bring-up — complete
 
 The S3 board profile uses the Waveshare ESP32-S3-Touch-LCD-1.28 pinout
@@ -23,11 +33,15 @@ Host checks passed for empty and full charge, negative current, rounding,
 color thresholds and clearing shorter labels. Compare the five frames against
 the original display on hardware before connecting a shunt.
 
-## 3. Touch
+## 3. Touch — complete
 
-Port CST816S.cpp and touch.cpp behavior with ESP-IDF I2C and GPIO.
-Verify SDA 6, SCL 7, reset 13 and interrupt 5 against the board. Debounce
-presses and trigger one redraw per new press. Test held and repeated touches.
+The C driver uses ESP-IDF I2C and GPIO. The [Waveshare pin table](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28)
+matches SDA 6, SCL 7, reset 13 and interrupt 5. Each stable press advances
+the demo one frame and restarts the three-second interval. A stable release
+rearms the next press. Both transitions require 50 ms of stability.
+
+The S3 build and host checks for bouncing, held and repeated contacts passed.
+Touch operation was confirmed on the physical board.
 
 ## 4. VE.Direct
 

@@ -14,4 +14,12 @@ enum {
     LCD_DATA = 11,
     /* GPIO14 resets the controller independently of touch. */
     LCD_RESET = 14,
+    /* GPIO6 carries bidirectional data on the shared sensor bus. */
+    TOUCH_SDA = 6,
+    /* GPIO7 clocks the shared bus to synchronize register reads. */
+    TOUCH_SCL = 7,
+    /* GPIO13 resets touch independently of the display. */
+    TOUCH_RESET = 13,
+    /* GPIO5 signals new reports so idle reads can sleep. */
+    TOUCH_IRQ = 5,
 };

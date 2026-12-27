@@ -6,6 +6,7 @@
 
 #if CONFIG_IDF_TARGET_ESP32S3
 #include "panel.h"
+#include "touch.h"
 #include "board_s3.h"
 #else
 enum {
@@ -23,7 +24,8 @@ void app_main(void)
 {
 #if CONFIG_IDF_TARGET_ESP32S3
     /* Exercise the local screen before connecting any external sensors. */
-    panel_test(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET);
+    touch_start(TOUCH_SDA, TOUCH_SCL, TOUCH_RESET, TOUCH_IRQ);
+    panel_test(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET, touch_wait);
 #else
     /* Start at zero on each boot so a restart is visible on the console. */
     unsigned int count = 0;

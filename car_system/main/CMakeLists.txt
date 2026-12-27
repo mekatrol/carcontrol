@@ -1,5 +1,5 @@
 set(dependencies freertos)
 if(IDF_TARGET STREQUAL "esp32s3")
-    list(APPEND dependencies panel)
+    list(APPEND dependencies panel touch)
 endif()
 idf_component_register(SRCS "main.c" INCLUDE_DIRS "." REQUIRES ${dependencies})
