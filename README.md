@@ -18,6 +18,25 @@ or uses an ESP-IDF shell or ESP_IDF_EXPORT_SH.
 The C entry point in main is shared by both chips. See
 [the migration plan](docs/MIGRATION.md) for module and deployment choices.
 
+## ESP32-S3 battery source
+
+Bluetooth Instant Readout is the default. Enable Instant Readout in
+VictronConnect and copy the SmartShunt advertising key from Product info.
+In the local `sdkconfig.esp32s3` file, set `CONFIG_CAR_SHUNT_KEY` to the
+32 hexadecimal digits without spaces. Set `CONFIG_CAR_SHUNT_MAC` to the
+Bluetooth address of your shunt, using `AABBCCDDEEFF` or `AA:BB:CC:DD:EE:FF`.
+Keep both values inside double quotes. The key is stored in the firmware.
+
+To find the address, leave the MAC empty and run **Flash and Monitor**
+with only your shunt nearby. Copy the address from the `instant: SmartShunt
+candidate MAC=` line, save the file and flash again. Discovery mode lists
+addresses without decrypting measurements. The red warning appears until
+a valid reading arrives and after five seconds without updates.
+
+For wired operation select **VE.Direct on GPIO18** under **Battery source**.
+For an existing configuration using Instant Readout, enable Bluetooth and
+select NimBLE under **Component config → Bluetooth**.
+
 ## Waveshare ESP32-S3 GPIO assignments
 
 Each of the IO board's four outputs can carry WS2812B LED data or a
@@ -29,7 +48,7 @@ output 4 unassigned.
 | 15 | Switches A and B, ADC2 channel 4 |
 | 16 | IO board output 1 |
 | 17 | IO board output 2 |
-| 18 | UART1 RX for VE.Direct shunt text |
+| 18 | UART1 RX when VE.Direct is selected |
 | 21 | IO board output 3 |
 | 33 | Switch C, digital input with external pull-up |
 

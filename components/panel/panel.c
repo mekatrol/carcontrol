@@ -227,7 +227,7 @@ typedef struct {
     int64_t received_ms;
 } timed_reading_t;
 
-/* Keep one latest reading so rendering never blocks the serial reader. */
+/* Keep one latest reading so rendering never blocks the receiver. */
 static QueueHandle_t readings;
 
 /* Keep edges in order so a short tap survives a full screen transfer. */
@@ -266,7 +266,7 @@ void panel_start_input(void)
         EDGE_COUNT = 16,
         /* Reserve 4096 bytes for I2C calls and the debounce filter. */
         INPUT_STACK = 4096,
-        /* Priority 3 serves short contacts before UART and display work. */
+        /* Priority 3 serves short contacts before receiver and display work. */
         INPUT_PRIORITY = 3,
     };
     /* Identify the sampler in task listings for stack measurements. */
@@ -280,12 +280,12 @@ void panel_start_input(void)
     }
 }
 
-/* Create the shared reading queue once before starting the serial task.
+/* Create the shared reading queue once before starting the receiver task.
    Reserve one complete sample so a fast producer can replace old data
    without waiting for a frame. Abort on allocation failure because the display
-   requires a valid queue even while it shows demo readings. */
+   requires a valid queue while waiting for the first report. */
 void panel_init_readings(void) {
-    /* Allocate one slot before starting UART so the first sample is retained. */
+    /* Allocate one slot before starting the receiver so the first sample is retained. */
     readings = xQueueCreate(1, sizeof(timed_reading_t));
     if (!readings) {
         /* Stop startup because publishing requires allocated storage. */
@@ -293,7 +293,7 @@ void panel_init_readings(void) {
     }
 }
 
-/* Accept a validated sample by value on the serial task. Overwrite the
+/* Accept a validated sample by value on the receiver task. Overwrite the
    single queue slot without blocking so the next frame sees a consistent
    voltage, current and charge while the reader keeps draining bytes.
    Discard the sample if initialization has not created the queue yet. */
@@ -333,7 +333,7 @@ static void set_sleep_policy(bool sleeping)
 
     /* Use the configured CPU frequency in MHz for normal operation.
        Allow the 40 MHz crystal clock during dark intervals to reduce
-       consumption between UART reports and watchdog updates. */
+       consumption between receiver reports and watchdog updates. */
     const int crystal_mhz = 40;
     const esp_pm_config_t policy = {
         .max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
@@ -356,7 +356,7 @@ static void set_sleep_policy(bool sleeping)
    chip select, clock and data for SPI and reset for controller reset. Notify
    the waiting main task supervisor after SPI setup so supervision can begin. Keep
    the backlight dark until the first frame. Hardware fades take one second
-   on startup, wake and sleep, blocking this task. Select live or demo readings,
+   on startup, wake and sleep, blocking this task. Select live or missing readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. */
 void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor,
@@ -424,34 +424,10 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     /* Release main after setup so supervision starts with a usable display. */
     xTaskNotifyGive(supervisor);
     initialize(device, dc, reset);
-    /* Cycle through the endpoints, a shorter reading and both color
-       boundaries so the display can be checked without a shunt. */
-    /* Store the three readings in dashboard argument order for demo mode. */
-    enum {
-        /* First column holds charge in percent for the dial. */
-        DEMO_CHARGE,
-        /* Second column holds signed amps to show charging direction. */
-        DEMO_CURRENT,
-        /* Third column holds volts for the battery reading. */
-        DEMO_VOLTAGE,
-        /* Count the columns so each sample contains all three readings. */
-        DEMO_FIELDS,
-    };
-    static const float samples[][DEMO_FIELDS] = {
-        {100, -12.34f, 13.26f},
-        {0, 0, 9.5f},
-        {29.96f, -1.236f, 12.346f},
-        {30, 2.5f, 12.8f},
-        {60, 1.25f, 13.1f},
-    };
-    /* Keep the demo index independent of menu redraws and touch events. */
-    const size_t sample_count = sizeof(samples) / sizeof(samples[0]);
-    /* Start with the first demo reading and all lights off on home. */
-    size_t index = 0;
+    /* Start on home with all lights off so startup cannot activate outputs. */
     menu_t menu = {0};
     /* Use elapsed milliseconds so wall clock changes cannot affect taps. */
     int64_t now = esp_timer_get_time() / US_PER_MS;
-    int64_t next_sample = now + FRAME_MS;
     /* Allow 60 seconds of inactivity before sleeping to conserve power. */
     const int idle_ms = 60000;
     /* Ignore touches for three seconds so waking cannot activate a control. */
@@ -475,13 +451,17 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
            arriving mid-frame cannot postpone the displayed sample's expiry. */
         bool has_live = xQueuePeek(readings, &live, 0) == pdTRUE;
         if (has_live) {
-            /* Read the clock after the snapshot because the serial task
+            /* Read the clock after the snapshot because the receiver task
                may have published since the previous frame began. */
             dashboard_prepare(&screen, live.sample.charge, live.sample.current, live.sample.voltage);
             int64_t age_ms = esp_timer_get_time() / US_PER_MS - live.received_ms;
             screen.stale = age_ms >= LINK_TIMEOUT_MS;
         } else {
-            dashboard_prepare(&screen, samples[index][DEMO_CHARGE], samples[index][DEMO_CURRENT], samples[index][DEMO_VOLTAGE]);
+            /* Initialize the drawing fields and flag missing data so zeroes
+               cannot be mistaken for a measured empty battery. */
+            const ve_sample_t missing = {0};
+            dashboard_prepare(&screen, missing.charge, missing.current, missing.voltage);
+            screen.stale = true;
         }
         /* Replace only the sweep so the countdown retains the charge colour. */
         if (menu.page == LIGHTS || menu.page == RGB) {
@@ -517,7 +497,7 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
 
         /* Wake early on either stable edge so taps do not wait for redraws. */
         timed_edge_t edge;
-        /* Refresh the countdown once per second between demo readings. */
+        /* Refresh the countdown once per second between reports. */
         int wait_ms = keep_awake ? FRAME_MS : 1000;
         if (menu.page != HOME || home_hold || menu.pending) {
             wait_ms = MENU_MS;
@@ -621,11 +601,6 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
             initialize(device, dc, reset);
             now = esp_timer_get_time() / US_PER_MS;
             waking = true;
-        }
-        /* Advance on elapsed time so taps cannot accelerate the demo. */
-        if (now >= next_sample) {
-            index = (index + 1) % sample_count;
-            next_sample = now + FRAME_MS;
         }
     }
 }

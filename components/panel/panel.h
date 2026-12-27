@@ -4,12 +4,12 @@
 #include "vedirect.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-/* Create the shared reading queue once before starting the serial task.
+/* Create the shared reading queue once before starting the receiver task.
    Reserve one complete sample so a fast producer can replace old data
    without waiting for a frame. Abort on allocation failure because the display
-   requires a valid queue even while it shows demo readings. */
+   requires a valid queue while waiting for the first report. */
 void panel_init_readings(void);
-/* Accept a validated sample by value on the serial task. Overwrite the
+/* Accept a validated sample by value on the receiver task. Overwrite the
    single queue slot without blocking so the next frame sees a consistent
    voltage, current and charge while the reader keeps draining bytes.
    Discard the sample if initialization has not created the queue yet. */
@@ -25,7 +25,7 @@ void panel_start_input(void);
    chip select, clock and data for SPI and reset for controller reset. Notify
    the waiting main task supervisor after SPI setup so supervision can begin. Keep
    the backlight dark until the first frame. Hardware fades take one second
-   on startup, wake and sleep, blocking this task. Select live or demo readings,
+   on startup, wake and sleep, blocking this task. Select live or missing readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. */
 void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor,

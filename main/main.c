@@ -10,7 +10,13 @@
 #include "panel.h"
 #include "switches.h"
 #include "touch.h"
-/* Run the sole display writer after input and UART startup. Ignore unused
+#if CONFIG_CAR_INSTANT_READOUT
+/* Call once after panel_init_readings to start passive Bluetooth reception.
+   Returns without waiting for a sample. An invalid key leaves the panel
+   waiting for data. Bluetooth initialization failures abort startup. */
+void instant_start(void);
+#endif
+/* Run the sole display writer after input and receiver startup. Ignore unused
    because board pins are fixed. Signal the waiting main task supplied as
    supervisor after SPI setup and before entering the permanent drawing loop.
    Hardware errors abort startup through the panel driver. */
@@ -53,7 +59,13 @@ void app_main(void) {
   /* Start sampling before the display so early switch changes are captured. */
   switches_start();
   panel_init_readings();
+#if CONFIG_CAR_INSTANT_READOUT
+  /* Listen for encrypted broadcasts using the configured shunt key. */
+  instant_start();
+#else
+  /* Read the wired shunt on the board’s dedicated receive pin. */
   ve_start(VE_RX, panel_publish);
+#endif
   /* Configure interrupts before the sampler can wait for them. */
   touch_start(TOUCH_SDA, TOUCH_SCL, TOUCH_RESET, TOUCH_IRQ);
   panel_start_input();

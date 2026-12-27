@@ -1,0 +1,30 @@
+menu "CarControl battery monitor"
+    depends on IDF_TARGET_ESP32S3
+
+    choice CAR_BATTERY_SOURCE
+        prompt "Battery source"
+        default CAR_INSTANT_READOUT
+
+        config CAR_INSTANT_READOUT
+            bool "Victron Bluetooth Instant Readout"
+
+        config CAR_VEDIRECT
+            bool "VE.Direct on GPIO18"
+    endchoice
+
+    config CAR_SHUNT_MAC
+        string "SmartShunt Bluetooth address (AA:BB:CC:DD:EE:FF)"
+        depends on CAR_INSTANT_READOUT
+        default ""
+        help
+            Enter the address printed by the instant serial log.
+            Leave empty to discover addresses without decoding readings.
+
+    config CAR_SHUNT_KEY
+        string "SmartShunt advertising key (32 hex digits)"
+        depends on CAR_INSTANT_READOUT
+        default ""
+        help
+            Copy the advertising key from VictronConnect. Leave empty to
+            show the missing-reading indicator until configured.
+endmenu
