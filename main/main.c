@@ -50,7 +50,7 @@ void app_main(void) {
   static const char name[] = "display";
   /* Allocate the queue first so the reader can publish during startup. */
   panel_init_readings();
-  ve_start(VE_RX, VE_TX, panel_publish);
+  ve_start(VE_RX, panel_publish);
   /* Configure interrupts before the sampler can wait for them. */
   touch_start(TOUCH_SDA, TOUCH_SCL, TOUCH_RESET, TOUCH_IRQ);
   panel_start_input();

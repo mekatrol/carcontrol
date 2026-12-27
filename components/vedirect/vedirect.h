@@ -31,8 +31,8 @@ typedef struct {
    read can produce zero samples and a large read can produce several. */
 void ve_feed(ve_parser_t *parser, const uint8_t *data, size_t size, void (*publish)(ve_sample_t));
 /* Start the single VE.Direct receiver once during application startup.
-   Pass the board GPIO numbers for rx (input from the shunt's transmitter)
-   and tx (output toward the shunt's receiver). UART1 uses 19200 bits per
+   Pass the GPIO number for rx (input from the shunt transmitter).
+   UART1 uses 19200 bits per
    second, eight data bits, no parity and one stop bit. The receiver only reads.
 
    Initialize the destination before calling this function because the new
@@ -44,4 +44,4 @@ void ve_feed(ve_parser_t *parser, const uint8_t *data, size_t size, void (*publi
    Startup returns after creating the task without waiting for a shunt reading.
    A UART setup or task creation failure aborts startup because the receiver
    cannot operate with a partially configured port. */
-void ve_start(int rx, int tx, void (*publish)(ve_sample_t));
+void ve_start(int rx, void (*publish)(ve_sample_t));

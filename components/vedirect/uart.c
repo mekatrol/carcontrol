@@ -43,12 +43,12 @@ static void receive(void *unused) {
     }
 }
 
-/* Start the sole serial reader using rx and tx GPIO numbers and a persistent
+/* Start the sole serial reader using the rx GPIO number and a persistent
    publish callback. Configure the shunt's 19200-bit-per-second format and
    receive buffer before creating the task. Store publish first because the
    task may run immediately. Return without waiting for data or abort startup
    if setup fails. The callback must return promptly to keep the buffer drained. */
-void ve_start(int rx, int tx, void (*publish)(ve_sample_t)) {
+void ve_start(int rx, void (*publish)(ve_sample_t)) {
     /* Select eight data bits, no parity and one stop bit for the two-wire link. */
     const uart_config_t config = {
         .baud_rate  = BAUD,
@@ -61,7 +61,7 @@ void ve_start(int rx, int tx, void (*publish)(ve_sample_t)) {
     /* Apply the serial format before routing the pins. Leave hardware flow
        control pins untouched because the shunt sends without handshaking. */
     ESP_ERROR_CHECK(uart_param_config(PORT, &config));
-    ESP_ERROR_CHECK(uart_set_pin(PORT, tx, rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
+    ESP_ERROR_CHECK(uart_set_pin(PORT, UART_PIN_NO_CHANGE, rx, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
     /* Allocate only receive storage because the application listens passively. */
     ESP_ERROR_CHECK(uart_driver_install(PORT, BUFFER, 0, 0, NULL, 0));
     /* Install the callback before task creation because the scheduler may
