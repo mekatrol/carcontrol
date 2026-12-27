@@ -193,8 +193,15 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
     static const int debug_scale[] = {2, 2, 3, 2, 2, 2, 2};
     /* Match the sampler's A, B and C closure bits in display order. */
     static const unsigned bits[] = {1, 2, 4};
+    /* Show the settled GPIO33 level beside C so the reader can check
+       that closing the contact grounds the pin. */
+    static const char c_closed[] = "GPIO33 LO C ON";
+    /* The external pull-up raises the open contact to a digital high. */
+    static const char c_open[] = "GPIO33 HI C OFF";
+    /* Reserve both fields until debounce confirms the first reading. */
+    static const char c_pending[] = "GPIO33 -- C --";
     const char *debug[] = {"DEBUG", "GPIO15", voltage, "A  OFF", "B  OFF",
-                           "GPIO33 C OFF", "TAP HOME"};
+                           c_open, "TAP HOME"};
     if (menu->page == DEBUG) {
         /* Show the calibrated value in millivolts to preserve ADC precision. */
         snprintf(voltage, sizeof(voltage), "%d MV", menu->mv);
@@ -205,11 +212,11 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
         if (!menu->ready) {
             debug[3] = "A  --";
             debug[4] = "B  --";
-            debug[5] = "GPIO33 C --";
+            debug[5] = c_pending;
         } else {
             if (menu->contacts & bits[0]) debug[3] = "A  ON";
             if (menu->contacts & bits[1]) debug[4] = "B  ON";
-            if (menu->contacts & bits[2]) debug[5] = "GPIO33 C ON";
+            if (menu->contacts & bits[2]) debug[5] = c_closed;
         }
         positions = debug_y;
         sizes = debug_scale;

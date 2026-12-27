@@ -31,17 +31,31 @@ output 4 unassigned.
 | 17 | IO board output 2 |
 | 18 | UART1 RX for VE.Direct shunt text |
 | 21 | IO board output 3 |
-| 33 | Switch C, digital input with pull-up |
+| 33 | Switch C, digital input with external pull-up |
+
+Use a separate 10 kΩ pull-up to 3.3 V and a 100 nF capacitor to ground
+on each input. Use 1% resistors. The firmware disables both internal pulls
+on each pin.
+
+### Digital input on GPIO33
 
 Confirm that GPIO33 is exposed and free on your board revision. Connect
-switch C between GPIO33 and ground. A low reading means closed.
+switch C directly between GPIO33 and ground.
+
+```text
+3.3 V ── 10 kΩ ──┬── GPIO33
+                 ├── Switch C ── GND
+                 └── 100 nF ──── GND
+```
+
+The debug screen shows HI when C is open and LO when C is closed.
+Both pins show switch states after the initial readings settle.
 
 ### Shared input on GPIO15
 
-Use a 10 kΩ pull-up to 3.3 V and a 100 nF capacitor to ground. Connect
-GPIO15 to ground through two separate branches, one with a 10 kΩ resistor
+Connect GPIO15 to ground through two separate branches, one with a 10 kΩ resistor
 in series with switch A and one with a 4.7 kΩ resistor in series with
-switch B. Use 1% resistors and disable the internal pulls.
+switch B.
 
 ```text
 3.3 V ── 10 kΩ ──┬── GPIO15

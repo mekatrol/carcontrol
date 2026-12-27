@@ -43,8 +43,8 @@ enum {
      * controller switch a device on or off or send colour data to a
      * third WS2812B LED string when all three outputs drive LEDs. */
     IO_OUTPUT_3 = 21,
-    /* GPIO33 reads switch C directly because only two switches need
-     * to share an input. Enable the internal pull-up to hold the pin
-     * high when open. Closing the switch connects it to ground. */
+    /* GPIO33 reads the single C contact as a digital level. The external
+     * 10 kΩ pull-up holds the open contact high while the 100 nF capacitor
+     * filters brief disturbances. Closing C grounds the pin for a low level. */
     SWITCH_C = 33,
 };

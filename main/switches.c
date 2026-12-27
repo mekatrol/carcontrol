@@ -73,10 +73,11 @@ static unsigned decode(int mv) {
    polling delay. This task never returns. */
 static void sample(void *unused) {
   (void)unused;
-  /* Pull the open contact high so grounding GPIO33 signals closure. */
+  /* Disable both internal pulls so the external 10 kΩ resistor alone
+     charges the 100 nF capacitor when switch C opens. */
   const gpio_config_t input = {
       .pin_bit_mask = 1ULL << SWITCH_C, .mode = GPIO_MODE_INPUT,
-      .pull_up_en = GPIO_PULLUP_ENABLE, .pull_down_en = GPIO_PULLDOWN_DISABLE};
+      .pull_up_en = GPIO_PULLUP_DISABLE, .pull_down_en = GPIO_PULLDOWN_DISABLE};
   ESP_ERROR_CHECK(gpio_config(&input));
   /* Leave bias to the resistor network so internal pulls cannot shift it. */
   ESP_ERROR_CHECK(gpio_set_pull_mode(SWITCH_AB_ADC, GPIO_FLOATING));
