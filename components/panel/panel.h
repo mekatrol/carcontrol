@@ -27,7 +27,8 @@ void panel_start_input(void);
    the backlight dark until the first frame. Hardware fades take one second
    on startup, wake and sleep, blocking this task. Select live or missing readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
-   hardware setup or transfer errors stop the application. */
+   hardware setup or transfer errors stop the application. The snapshot callback
+   fills a closure mask and two millivolt readings in GPIO15, GPIO16 order. */
 void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor,
                bool (*snapshot)(unsigned *mask, int *mv));
 

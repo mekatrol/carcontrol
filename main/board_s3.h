@@ -28,23 +28,19 @@ enum {
      * These paths give four distinct voltages so one pin can report
      * either switch, both switches, or neither. */
     SWITCH_AB_ADC = 15,
-    /* GPIO16 drives IO board output 1. Its own pin lets the controller
-     * hold a steady on/off level or send timed colour data to a WS2812B
-     * LED string independently of the other outputs. */
-    IO_OUTPUT_1 = 16,
-    /* GPIO17 drives IO board output 2. A separate pin lets this channel
-     * switch a device on or off or send WS2812B LED colour data while
-     * output 1 serves a different device. */
-    IO_OUTPUT_2 = 17,
-    /* GPIO18 receives VE.Direct text on serial port UART1 so the
-     * controller can read battery measurements from the shunt. */
-    VE_RX = 18,
-    /* GPIO21 drives IO board output 3. This dedicated pin lets the
-     * controller switch a device on or off or send colour data to a
-     * third WS2812B LED string when all three outputs drive LEDs. */
+    /* GPIO16 feeds ADC2 channel 5 beside GPIO15. The same resistor
+     * network gives C and D four voltage levels independent of A and B. */
+    SWITCH_CD_ADC = 16,
+    /* GPIO17 carries output 1 so its on/off level or LED data can
+     * be controlled independently of the other channels. */
+    IO_OUTPUT_1 = 17,
+    /* GPIO18 carries output 2 so its on/off level or LED data can
+     * be controlled independently of the other channels. */
+    IO_OUTPUT_2 = 18,
+    /* GPIO21 carries output 3 so its on/off level or LED data can
+     * be controlled independently of the other channels. */
     IO_OUTPUT_3 = 21,
-    /* GPIO33 reads the single C contact as a digital level. The external
-     * 10 kΩ pull-up holds the open contact high while the 100 nF capacitor
-     * filters brief disturbances. Closing C grounds the pin for a low level. */
-    SWITCH_C = 33,
+    /* GPIO33 carries output 4 so its on/off level or LED data can
+     * be controlled independently of the other channels. */
+    IO_OUTPUT_4 = 33,
 };

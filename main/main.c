@@ -10,15 +10,15 @@
 #include "panel.h"
 #include "switches.h"
 #include "touch.h"
-#if CONFIG_CAR_INSTANT_READOUT
 /* Call once after panel_init_readings to start passive Bluetooth reception.
    Returns without waiting for a sample. An invalid key leaves the panel
    waiting for data. Bluetooth initialization failures abort startup. */
 void instant_start(void);
-#endif
-/* Run the sole display writer after input and receiver startup. Ignore unused
-   because board pins are fixed. Signal the waiting main task supplied as
-   supervisor after SPI setup and before entering the permanent drawing loop.
+/* Start the four output drivers once before switch sampling. Returns after
+   launching the worker without waiting for input. Allocation failure aborts. */
+void outputs_start(void);
+/* Run the sole display writer after input and receiver startup. Pass the main task handle as supervisor so the display can signal readiness
+   after SPI setup. The handle stays valid throughout the permanent drawing loop.
    Hardware errors abort startup through the panel driver. */
 static void display(void *supervisor) {
   /* Keep SPI ownership here so frames cannot overlap. */
@@ -55,17 +55,14 @@ void app_main(void) {
   };
   /* Identify the writer in task listings for stack measurements. */
   static const char name[] = "display";
-  /* Allocate the queue first so the reader can publish during startup. */
   /* Start sampling before the display so early switch changes are captured. */
+  /* Start the output worker first so it can clear every channel at boot. */
+  outputs_start();
   switches_start();
+  /* Allocate the queue before Bluetooth starts so early readings have a destination. */
   panel_init_readings();
-#if CONFIG_CAR_INSTANT_READOUT
   /* Listen for encrypted broadcasts using the configured shunt key. */
   instant_start();
-#else
-  /* Read the wired shunt on the board’s dedicated receive pin. */
-  ve_start(VE_RX, panel_publish);
-#endif
   /* Configure interrupts before the sampler can wait for them. */
   touch_start(TOUCH_SDA, TOUCH_SCL, TOUCH_RESET, TOUCH_IRQ);
   panel_start_input();

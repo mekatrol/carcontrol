@@ -185,38 +185,32 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
     const int *positions = centers;
     const int *sizes = scales;
     size_t count = sizeof(centers) / sizeof(centers[0]);
-    char voltage[16];
-    /* Keep the pin and its voltage together above the two independent states.
-       Pixel centers leave room for the round bezel and the exit hint. */
-    static const int debug_y[] = {39, 72, 99, 125, 151, 177, 201};
-    /* Double the five-column font for readings and triple it for voltage. */
-    static const int debug_scale[] = {2, 2, 3, 2, 2, 2, 2};
-    /* Match the sampler's A, B and C closure bits in display order. */
-    static const unsigned bits[] = {1, 2, 4};
-    /* Show the settled GPIO33 level beside C so the reader can check
-       that closing the contact grounds the pin. */
-    static const char c_closed[] = "GPIO33 LO C ON";
-    /* The external pull-up raises the open contact to a digital high. */
-    static const char c_open[] = "GPIO33 HI C OFF";
-    /* Reserve both fields until debounce confirms the first reading. */
-    static const char c_pending[] = "GPIO33 -- C --";
-    const char *debug[] = {"DEBUG", "GPIO15", voltage, "A  OFF", "B  OFF",
-                           c_open, "TAP HOME"};
+    /* Fit two voltage rows and two contact rows inside the round bezel. */
+    static const int debug_y[] = {39, 75, 101, 129, 155, 201};
+    /* Double the font so both pin numbers and readings remain legible. */
+    static const int debug_scale[] = {2, 2, 2, 2, 2, 2};
+    /* Match the four closure bits in header order to show simultaneous presses. */
+    static const unsigned bits[] = {1, 2, 4, 8};
+    /* Keep pin and millivolt value together to identify each resistor network. */
+    static const char *formats[] = {"GPIO15 %d MV", "GPIO16 %d MV"};
+    /* Reserve space for both formatted readings throughout this scanline. */
+    char voltage[2][24];
+    const char *debug[] = {"DEBUG", "GPIO15 -- MV", "A -- B --",
+                           "GPIO16 -- MV", "C -- D --", "TAP HOME"};
     if (menu->page == DEBUG) {
-        /* Show the calibrated value in millivolts to preserve ADC precision. */
-        snprintf(voltage, sizeof(voltage), "%d MV", menu->mv);
-        if (menu->mv < 0) {
-            debug[2] = "-- MV";
+        /* Show valid readings immediately so wiring can be checked during debounce. */
+        for (unsigned pair = 0; pair < 2; ++pair) {
+            if (menu->mv[pair] >= 0) {
+                snprintf(voltage[pair], sizeof(voltage[pair]), formats[pair], menu->mv[pair]);
+                debug[1 + pair * 2] = voltage[pair];
+            }
         }
-        /* Mark uninitialized inputs explicitly until both pins settle. */
-        if (!menu->ready) {
-            debug[3] = "A  --";
-            debug[4] = "B  --";
-            debug[5] = c_pending;
-        } else {
-            if (menu->contacts & bits[0]) debug[3] = "A  ON";
-            if (menu->contacts & bits[1]) debug[4] = "B  ON";
-            if (menu->contacts & bits[2]) debug[5] = c_closed;
+        /* Keep pending markers until both networks have qualified. */
+        if (menu->ready) {
+            static const char *ab[] = {"A OFF B OFF", "A ON B OFF", "A OFF B ON", "A ON B ON"};
+            static const char *cd[] = {"C OFF D OFF", "C ON D OFF", "C OFF D ON", "C ON D ON"};
+            debug[2] = ab[menu->contacts & (bits[0] | bits[1])];
+            debug[4] = cd[(menu->contacts & (bits[2] | bits[3])) >> 2];
         }
         positions = debug_y;
         sizes = debug_scale;

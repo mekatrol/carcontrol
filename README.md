@@ -33,48 +33,46 @@ candidate MAC=` line, save the file and flash again. Discovery mode lists
 addresses without decrypting measurements. The red warning appears until
 a valid reading arrives and after five seconds without updates.
 
-For wired operation select **VE.Direct on GPIO18** under **Battery source**.
 For an existing configuration using Instant Readout, enable Bluetooth and
 select NimBLE under **Component config → Bluetooth**.
 
 ## Waveshare ESP32-S3 GPIO assignments
 
 Each of the IO board's four outputs can carry WS2812B LED data or a
-steady on/off signal. This pin assignment uses outputs 1–3 and leaves
-output 4 unassigned.
+steady on/off signal.
 
 | GPIO | Function |
 |---|---|
 | 15 | Switches A and B, ADC2 channel 4 |
-| 16 | IO board output 1 |
-| 17 | IO board output 2 |
-| 18 | UART1 RX when VE.Direct is selected |
+| 16 | Switches C and D, ADC2 channel 5 |
+| 17 | IO board output 1 |
+| 18 | IO board output 2 |
 | 21 | IO board output 3 |
-| 33 | Switch C, digital input with external pull-up |
+| 33 | IO board output 4 |
 
-Use a separate 10 kΩ pull-up to 3.3 V and a 100 nF capacitor to ground
-on each input. Use 1% resistors. The firmware disables both internal pulls
-on each pin.
+### Output modes
 
-### Digital input on GPIO33
+In ESP-IDF menuconfig, open **CarControl outputs** and set each output's
+WS2812B pixel count independently. Rebuild and flash after changing modes.
 
-Confirm that GPIO33 is exposed and free on your board revision. Connect
-switch C directly between GPIO33 and ground.
+- Zero (default) selects active-high on/off. The pin stays high while
+  its switch is closed and low while open.
+- Enter 1–300 for a WS2812B strip. Use the actual pixel count. Closing
+  the switch sets every pixel to full white. Opening it sends black.
 
-```text
-3.3 V ── 10 kΩ ──┬── GPIO33
-                 ├── Switch C ── GND
-                 └── 100 nF ──── GND
-```
+Switches A, B, C and D control outputs 1, 2, 3 and 4 respectively.
+The touchscreen light menu stores separate settings.
 
-The debug screen shows HI when C is open and LO when C is closed.
-Both pins show switch states after the initial readings settle.
+### Two shared switch inputs
 
-### Shared input on GPIO15
+GPIO15 and GPIO16 are adjacent on the header. GPIO33 supports digital
+output but lacks an ADC channel. Disconnect the old switch C circuit
+from GPIO33 before using output 4.
 
-Connect GPIO15 to ground through two separate branches, one with a 10 kΩ resistor
-in series with switch A and one with a 4.7 kΩ resistor in series with
-switch B.
+Build the circuit below twice, once for GPIO15 with A and B and once
+for GPIO16 with C and D. Use separate 1% resistors and a separate
+100 nF capacitor for each input. The firmware disables internal pulls.
+The debug screen displays both voltages and all four switch states.
 
 ```text
 3.3 V ── 10 kΩ ──┬── GPIO15
@@ -83,7 +81,7 @@ switch B.
                  └── 100 nF ───────────── GND
 ```
 
-| Switch A | Switch B | Nominal voltage | Starting detection range |
+| A or C | B or D | Nominal voltage | Starting detection range |
 |---|---|---:|---:|
 | Open | Open | 3.30 V | Above 2.40 V |
 | Closed | Open | 1.65 V | 1.35–2.40 V |

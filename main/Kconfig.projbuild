@@ -1,16 +1,9 @@
 menu "CarControl battery monitor"
     depends on IDF_TARGET_ESP32S3
 
-    choice CAR_BATTERY_SOURCE
-        prompt "Battery source"
-        default CAR_INSTANT_READOUT
-
-        config CAR_INSTANT_READOUT
-            bool "Victron Bluetooth Instant Readout"
-
-        config CAR_VEDIRECT
-            bool "VE.Direct on GPIO18"
-    endchoice
+    config CAR_INSTANT_READOUT
+        bool
+        default y
 
     config CAR_SHUNT_MAC
         string "SmartShunt Bluetooth address (AA:BB:CC:DD:EE:FF)"
@@ -27,4 +20,40 @@ menu "CarControl battery monitor"
         help
             Copy the advertising key from VictronConnect. Leave empty to
             show the missing-reading indicator until configured.
+endmenu
+
+menu "CarControl outputs"
+    depends on IDF_TARGET_ESP32S3
+
+    config CAR_OUTPUT_1_LEDS
+        int "Output 1 (switch A) WS2812B pixel count"
+        range 0 300
+        default 0
+        help
+            Use zero for an active-high on/off signal. Enter the number
+            of pixels for a WS2812B strip so every pixel receives a colour.
+
+    config CAR_OUTPUT_2_LEDS
+        int "Output 2 (switch B) WS2812B pixel count"
+        range 0 300
+        default 0
+        help
+            Use zero for an active-high on/off signal. Enter the number
+            of pixels for a WS2812B strip so every pixel receives a colour.
+
+    config CAR_OUTPUT_3_LEDS
+        int "Output 3 (switch C) WS2812B pixel count"
+        range 0 300
+        default 0
+        help
+            Use zero for an active-high on/off signal. Enter the number
+            of pixels for a WS2812B strip so every pixel receives a colour.
+
+    config CAR_OUTPUT_4_LEDS
+        int "Output 4 (switch D) WS2812B pixel count"
+        range 0 300
+        default 0
+        help
+            Use zero for an active-high on/off signal. Enter the number
+            of pixels for a WS2812B strip so every pixel receives a colour.
 endmenu

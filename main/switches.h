@@ -6,15 +6,18 @@ enum {
   SWITCH_A = 1,
   /* Bit one identifies B independently of A. */
   SWITCH_B = 2,
-  /* Bit two identifies the independent GPIO33 contact. */
+  /* Bit two identifies the 10 kΩ branch on GPIO16. */
   SWITCH_C_CLOSED = 4,
+  /* Bit three identifies the 4.7 kΩ branch on GPIO16 independently of C. */
+  SWITCH_D_CLOSED = 8,
 };
 
 /* Supply writable mask and mv pointers for a nonblocking display poll.
-   Returns mask readiness and always writes GPIO15 millivolts or -1 at startup. */
+   Returns mask readiness and always writes two millivolt readings in GPIO15, GPIO16 order.
+   Supply space for both integers. Each is -1 until its first valid sample. */
 bool switches_snapshot(unsigned *mask, int *mv);
 
-/* Call once during S3 startup to launch the GPIO15 and GPIO33 reader. Returns after
+/* Call once during S3 startup to launch the GPIO15 and GPIO16 reader. Returns after
    task creation. Startup errors abort because input would be unavailable. */
 void switches_start(void);
 
