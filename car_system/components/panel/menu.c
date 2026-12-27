@@ -1,3 +1,4 @@
+#include "palette.h"
 #include "menu.h"
 #include <stdlib.h>
 
@@ -194,7 +195,11 @@ void menu_row(const menu_t *menu, int y, uint16_t *row)
     const uint16_t black = 0;
     /* Match the clockwise layout with white, orange, blue and red
        samples so users can identify each choice without text. */
-    const uint16_t colours[] = {white, 0xfd20, 0x249f, 0xf800};
+    /* RGB565 orange matches the warm strip setting. */
+    const uint16_t orange = 0xfd20;
+    /* RGB565 pure red identifies the red strip setting. */
+    const uint16_t red = 0xf800;
+    const uint16_t colours[] = {white, orange, PANEL_BLUE, red};
     /* Half the scaled width in pixels centers the square icon. */
     const int extent = CELLS * SCALE / 2;
     for (int i = 0; i < BUTTONS; i++) {

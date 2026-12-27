@@ -1,3 +1,4 @@
+#include "palette.h"
 #include "dashboard.h"
 #include <math.h>
 #include <stdio.h>
@@ -6,6 +7,10 @@
 enum {
     /* The original dial centers both axes at pixel 120 on a 240-pixel panel. */
     CENTER = 120,
+    /* A full revolution spans 360 degrees so negative angles wrap clockwise. */
+    FULL_TURN = 360,
+    /* A half revolution spans 180 degrees per pi radians for atan2f conversion. */
+    HALF_TURN = FULL_TURN / 2,
     /* The outer edge leaves two pixels at the rim for the round bezel. */
     OUTER = 118,
     /* The inner edge leaves a ten-pixel band for the capacity indicator. */
@@ -72,9 +77,15 @@ void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volt
 {
     /* Preserve the original decimal precision and unit suffixes so readings
        round independently of the integer capacity indicator. */
-    snprintf(screen->labels[0], sizeof(screen->labels[0]), "%.1f%%", charge);
-    snprintf(screen->labels[1], sizeof(screen->labels[1]), "%.2fA", amps);
-    snprintf(screen->labels[2], sizeof(screen->labels[2]), "%.2fV", volts);
+    /* Show tenths of a percent to distinguish readings near charge thresholds. */
+    static const char charge_format[] = "%.1f%%";
+    /* Show hundredths of an amp so small charging currents remain visible. */
+    static const char current_format[] = "%.2fA";
+    /* Show hundredths of a volt to distinguish small battery voltage changes. */
+    static const char voltage_format[] = "%.2fV";
+    snprintf(screen->labels[0], sizeof(screen->labels[0]), charge_format, charge);
+    snprintf(screen->labels[1], sizeof(screen->labels[1]), current_format, amps);
+    snprintf(screen->labels[2], sizeof(screen->labels[2]), voltage_format, volts);
 
     /* Limit the sweep to the dial and truncate percent before scaling
        because the original arc accepts integer charge values. */
@@ -108,14 +119,14 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
         }
         /* Measure clockwise from bottom and wrap negative angles into
            the positive sweep so the top of the dial reads 180 degrees. */
-        float angle = atan2f(-dx, dy) * (180.0f / (float)M_PI);
+        float angle = atan2f(-dx, dy) * (HALF_TURN / (float)M_PI);
         if (angle < 0) {
-            angle += 360;
+            angle += FULL_TURN;
         }
         if (angle < START || angle > END) {
-            float distance = angle > END ? angle - END : angle + 360 - END;
-            row[x] = distance * FULL < screen->idle_percent * (360 - END + START)
-                     ? RED : GREY;
+            float distance = angle > END ? angle - END : angle + FULL_TURN - END;
+            row[x] = distance * FULL < screen->idle_percent * (FULL_TURN - END + START)
+                     ? PANEL_BLUE : GREY;
         } else if (fabsf(angle - START) <= TICK || fabsf(angle - END) <= TICK) {
             row[x] = GREY;
         } else if (angle >= START && angle <= screen->endpoint) {
@@ -131,7 +142,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 
     /* Center each complete cell string and expand its active bitmap row
        directly into the transfer buffer to avoid a full framebuffer. */
-    for (int i = 0; i < 3; i++) {
+    for (size_t i = 0; i < sizeof(centers) / sizeof(centers[0]); i++) {
         int scale = scales[i];
         int offset = y - centers[i] + (HEIGHT + 1) * scale / 2;
         if (offset < 0 || offset >= HEIGHT * scale) {

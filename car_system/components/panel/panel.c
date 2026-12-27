@@ -1,3 +1,4 @@
+#include "palette.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "panel.h"
@@ -108,12 +109,26 @@ static void initialize(spi_device_handle_t device, int dc)
 }
 
 enum {
+    /* Send 0x28 to stop scanning before sleep. */
+    DISPLAY_OFF = 0x28,
+    /* Enter low power mode after scanning stops to save battery power. */
+    SLEEP_IN = 0x10,
+    /* Restart the controller before sending the first frame after sleep. */
+    SLEEP_OUT = 0x11,
+    /* Enable scanning after drawing to avoid exposing stale pixels. */
+    DISPLAY_ON = 0x29,
+    /* Center the padlock horizontally so it sits in the lower dial gap. */
     CHECK_X = SIDE / 2,
+    /* Leave 36 pixels below the center for the full touch target. */
     CHECK_Y = SIDE - 36,
+    /* A 23-pixel half width fits the icon between the arc endpoints. */
     CHECK_RADIUS = 23,
+    /* A 36-pixel radius gives fingers room beyond the visible icon. */
     TOUCH_RADIUS = 36,
 };
 
+/* Paint the padlock on scanline y (0 through 239) in the shared RGB565
+   row before transfer. Only the icon bounds change and no I/O occurs. */
 static void draw_padlock(int y)
 {
     int dy = y - CHECK_Y;
@@ -121,6 +136,7 @@ static void draw_padlock(int y)
         return;
     }
     for (int dx = -CHECK_RADIUS; dx <= CHECK_RADIUS; dx++) {
+        /* Round the corners by 10 pixels to fit the circular dial. */
         const int radius = 10;
         int corner_x = abs(dx) - (CHECK_RADIUS - radius);
         int corner_y = abs(dy) - (CHECK_RADIUS - radius);
@@ -128,11 +144,33 @@ static void draw_padlock(int y)
             corner_x * corner_x + corner_y * corner_y > radius * radius) {
             continue;
         }
-        bool shackle = dy <= 0 && abs(dx) <= 10 && dy >= -16 &&
-                       (abs(dx) >= 7 || dy <= -13);
-        bool body = abs(dx) <= 14 && dy >= -4 && dy <= 15;
-        bool keyhole = abs(dx) <= 2 && dy >= 2 && dy <= 10;
-        row[CHECK_X + dx] = (shackle || (body && !keyhole)) ? 0x249f : 0x4208;
+        /* Use 10 pixels for the shackle half to fit inside the body. */
+        const int shackle_half = 10;
+        /* Use 16 pixels for the shackle height to leave room above the body. */
+        const int shackle_height = 16;
+        /* Use 7 pixels for the opening half to leave three pixels of metal on each side. */
+        const int opening_half = 7;
+        /* Use 13 pixels for the opening height to leave three pixels across the top. */
+        const int opening_height = 13;
+        /* Use 14 pixels for the body half to extend beyond the shackle. */
+        const int body_half = 14;
+        /* Use 4 pixels for the body top to overlap the shackle. */
+        const int body_top = 4;
+        /* Use 15 pixels for the body bottom to fit inside the background. */
+        const int body_bottom = 15;
+        /* Use 2 pixels for the key half to keep the slot narrow. */
+        const int key_half = 2;
+        /* Use 2 pixels for the key top to leave a gap below the shackle. */
+        const int key_top = 2;
+        /* Use 10 pixels for the key bottom to leave five pixels below the slot. */
+        const int key_bottom = 10;
+        /* Use dark RGB565 grey for the background and slot to contrast with blue. */
+        const uint16_t background = 0x4208;
+        bool shackle = dy <= 0 && abs(dx) <= shackle_half && dy >= -shackle_height &&
+                       (abs(dx) >= opening_half || dy <= -opening_height);
+        bool body = abs(dx) <= body_half && dy >= -body_top && dy <= body_bottom;
+        bool keyhole = abs(dx) <= key_half && dy >= key_top && dy <= key_bottom;
+        row[CHECK_X + dx] = (shackle || (body && !keyhole)) ? PANEL_BLUE : background;
     }
 }
 
@@ -293,7 +331,18 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     initialize(device, dc);
     /* Cycle through the endpoints, a shorter reading and both color
        boundaries so the display can be checked without a shunt. */
-    static const float samples[][3] = {
+    /* Store the three readings in dashboard argument order for demo mode. */
+    enum {
+        /* First column holds charge in percent for the dial. */
+        DEMO_CHARGE,
+        /* Second column holds signed amps to show charging direction. */
+        DEMO_CURRENT,
+        /* Third column holds volts for the battery reading. */
+        DEMO_VOLTAGE,
+        /* Count the columns so each sample contains all three readings. */
+        DEMO_FIELDS,
+    };
+    static const float samples[][DEMO_FIELDS] = {
         {100, -12.34f, 13.26f},
         {0, 0, 9.5f},
         {29.96f, -1.236f, 12.346f},
@@ -308,7 +357,9 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     /* Use elapsed milliseconds so wall clock changes cannot affect taps. */
     int64_t now = esp_timer_get_time() / US_PER_MS;
     int64_t next_sample = now + FRAME_MS;
+    /* Allow 60 seconds of inactivity before sleeping to conserve power. */
     const int idle_ms = 60000;
+    /* Ignore touches for three seconds so waking cannot activate a control. */
     const int wake_guard_ms = 3000;
     int64_t last_touch = now;
     int64_t accept_after = now;
@@ -317,6 +368,7 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
     bool keep_awake = false;
     bool home_hold = false;
     int64_t hold_started = 0;
+    /* Require three seconds of contact to avoid accidental keep-awake changes. */
     const int lock_hold_ms = 3000;
     for (;;) {
         /* Use the current charge colour for both versions of the dial. */
@@ -325,7 +377,7 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
         if (xQueuePeek(readings, &live, 0) == pdTRUE) {
             dashboard_prepare(&screen, live.charge, live.current, live.voltage);
         } else {
-            dashboard_prepare(&screen, samples[index][0], samples[index][1], samples[index][2]);
+            dashboard_prepare(&screen, samples[index][DEMO_CHARGE], samples[index][DEMO_CURRENT], samples[index][DEMO_VOLTAGE]);
         }
         /* Replace only the sweep so the countdown retains the charge colour. */
         if (menu.page != HOME) {
@@ -391,8 +443,8 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
         }
         if (!keep_awake && !pressed && now - last_touch >= idle_ms) {
             ESP_ERROR_CHECK(gpio_set_level(light, 0));
-            command(device, dc, 0x28, NULL, 0);
-            command(device, dc, 0x10, NULL, 0);
+            command(device, dc, DISPLAY_OFF, NULL, 0);
+            command(device, dc, SLEEP_IN, NULL, 0);
             vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
 
             /* Consume the wake press and block until the next contact. */
@@ -400,9 +452,9 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
                 xQueueReceive(edges, &edge, portMAX_DELAY);
             } while (!edge.event.pressed);
             pressed = true;
-            command(device, dc, 0x11, NULL, 0);
+            command(device, dc, SLEEP_OUT, NULL, 0);
             vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
-            command(device, dc, 0x29, NULL, 0);
+            command(device, dc, DISPLAY_ON, NULL, 0);
             now = esp_timer_get_time() / US_PER_MS;
             waking = true;
         }
