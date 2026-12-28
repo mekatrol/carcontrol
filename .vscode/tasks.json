@@ -5,6 +5,11 @@
       "label": "Select target",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/esp-idf-task.sh",
+      "windows": {
+        "type": "process",
+        "command": "pwsh.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/esp-idf-task.ps1", "${workspaceFolder}", "set-target", "${input:target}"]
+      },
       "args": ["${workspaceFolder}", "set-target", "${input:target}"],
       "problemMatcher": []
     },
@@ -12,6 +17,11 @@
       "label": "Clean",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/esp-idf-task.sh",
+      "windows": {
+        "type": "process",
+        "command": "pwsh.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/esp-idf-task.ps1", "${workspaceFolder}", "clean"]
+      },
       "args": ["${workspaceFolder}", "clean"],
       "problemMatcher": []
     },
@@ -19,6 +29,11 @@
       "label": "Build",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/esp-idf-task.sh",
+      "windows": {
+        "type": "process",
+        "command": "pwsh.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/esp-idf-task.ps1", "${workspaceFolder}", "build"]
+      },
       "args": ["${workspaceFolder}", "build"],
       "group": "build",
       "problemMatcher": []
@@ -27,6 +42,11 @@
       "label": "Flash",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/esp-idf-task.sh",
+      "windows": {
+        "type": "process",
+        "command": "pwsh.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/esp-idf-task.ps1", "${workspaceFolder}", "flash", "${input:serialPort}"]
+      },
       "args": ["${workspaceFolder}", "flash", "${input:serialPort}"],
       "problemMatcher": []
     },
@@ -34,8 +54,12 @@
       "label": "Monitor",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/esp-idf-task.sh",
+      "windows": {
+        "type": "process",
+        "command": "pwsh.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/scripts/esp-idf-task.ps1", "${workspaceFolder}", "monitor", "${input:serialPort}"]
+      },
       "args": ["${workspaceFolder}", "monitor", "${input:serialPort}"],
-      "isBackground": true,
       "problemMatcher": []
     },
     {
@@ -61,7 +85,7 @@
     {
       "id": "serialPort",
       "type": "promptString",
-      "description": "ESP32 serial port",
+      "description": "ESP32 serial port (Windows uses auto or COM number)",
       "default": "/dev/ttyACM0"
     }
   ]
