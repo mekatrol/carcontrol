@@ -2,14 +2,14 @@
 #include <stdbool.h>
 
 enum {
-  /* Bit zero identifies A even when B is also closed. */
-  SWITCH_A = 1,
-  /* Bit one identifies B independently of A. */
-  SWITCH_B = 2,
-  /* Bit two identifies the 10 kΩ branch on GPIO16. */
-  SWITCH_C_CLOSED = 4,
-  /* Bit three identifies the 4.7 kΩ branch on GPIO16 independently of C. */
-  SWITCH_D_CLOSED = 8,
+	/* Bit zero identifies A even when B is also closed. */
+	SWITCH_A = 1,
+	/* Bit one identifies B independently of A. */
+	SWITCH_B = 2,
+	/* Bit two identifies the 10 kΩ branch on GPIO16. */
+	SWITCH_C_CLOSED = 4,
+	/* Bit three identifies the 4.7 kΩ branch on GPIO16 independently of C. */
+	SWITCH_D_CLOSED = 8,
 };
 
 /* Supply writable mask and mv pointers for a nonblocking display poll.

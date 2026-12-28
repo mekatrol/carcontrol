@@ -10,12 +10,12 @@ void touch_start(int sda, int scl, int reset, int irq);
 
 /* A stable edge carries the contact level and panel coordinates in pixels. */
 typedef struct {
-    /* True on press and false on release so a tap can fire once. */
-    bool pressed;
-    /* Horizontal pixel from the left edge for button selection. */
-    int x;
-    /* Vertical pixel from the top edge for button selection. */
-    int y;
+	/* True on press and false on release so a tap can fire once. */
+	bool pressed;
+	/* Horizontal pixel from the left edge for button selection. */
+	int x;
+	/* Vertical pixel from the top edge for button selection. */
+	int y;
 } touch_event_t;
 
 /* Wait for a stable edge on the initialized controller. Use timeout_ms as

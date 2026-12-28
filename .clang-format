@@ -1,6 +1,5 @@
 
 BasedOnStyle: Google
-Language: Cpp
 Standard: c++11
 
 # No maximum line length
@@ -34,11 +33,16 @@ DerivePointerAlignment: false
 # Indentation
 IndentWidth: 4
 ContinuationIndentWidth: 4
-UseTab: Never
+TabWidth: 4
+UseTab: ForIndentation
 
 # Braces
 BreakBeforeBraces: Attach
 InsertBraces: true
+RemoveBracesLLVM: false
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
 Cpp11BracedListStyle: false
 
 # Keep short functions readable

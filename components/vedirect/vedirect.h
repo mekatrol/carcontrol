@@ -3,24 +3,24 @@
 #include <stddef.h>
 
 typedef struct {
-    /* Volts converted from millivolts for the dashboard. */
-    float voltage;
-    /* Signed amperes converted from milliamperes to show discharge. */
-    float current;
-    /* Percent converted from tenths to show remaining charge. */
-    float charge;
+	/* Volts converted from millivolts for the dashboard. */
+	float voltage;
+	/* Signed amperes converted from milliamperes to show discharge. */
+	float current;
+	/* Percent converted from tenths to show remaining charge. */
+	float charge;
 } ve_sample_t;
 
 enum {
-    /* Bound the entire text block to 1024 bytes to recover from missing endings. */
-    VE_LIMIT = 1024,
+	/* Bound the entire text block to 1024 bytes to recover from missing endings. */
+	VE_LIMIT = 1024,
 };
 
 typedef struct {
-    /* Raw bytes retain delimiters and binary checksum for validation across reads. */
-    uint8_t bytes[VE_LIMIT];
-    /* Number of retained bytes identifies the next free position. */
-    size_t length;
+	/* Raw bytes retain delimiters and binary checksum for validation across reads. */
+	uint8_t bytes[VE_LIMIT];
+	/* Number of retained bytes identifies the next free position. */
+	size_t length;
 } ve_parser_t;
 
 /* Feed size raw bytes from data in arrival order. Zero the parser once per stream

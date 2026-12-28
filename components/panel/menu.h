@@ -3,46 +3,46 @@
 #include <stdint.h>
 
 typedef enum {
-    /* Status screen displays the battery readings. */
-    HOME,
-    /* Main controls operate the cargo and rack lights. */
-    LIGHTS,
-    /* Colour controls select one strip colour at a time. */
-    RGB,
-    /* Live switch diagnostics return directly to the dashboard. */
-    DEBUG
+	/* Status screen displays the battery readings. */
+	HOME,
+	/* Main controls operate the cargo and rack lights. */
+	LIGHTS,
+	/* Colour controls select one strip colour at a time. */
+	RGB,
+	/* Live switch diagnostics return directly to the dashboard. */
+	DEBUG
 } page_t;
 
 typedef struct {
-    /* Cargo lamp and paired rack lamps retain their independent settings. */
-    bool cargo;
-    /* Both rack lamps share a single switch. */
-    bool rack;
-    /* Zero disables the strip, otherwise the value identifies its colour. */
-    int colour;
+	/* Cargo lamp and paired rack lamps retain their independent settings. */
+	bool cargo;
+	/* Both rack lamps share a single switch. */
+	bool rack;
+	/* Zero disables the strip, otherwise the value identifies its colour. */
+	int colour;
 } lights_t;
 
 typedef struct {
-    /* Current page determines the controls and navigation destination. */
-    page_t page;
-    /* Pending first home tap allows a second contact to select diagnostics. */
-    bool pending;
-    /* Stable closure bits for A, B, C and D, valid only when ready. */
-    unsigned contacts;
-    /* Latest GPIO15 and GPIO16 millivolts in header order, negative until the converter responds. */
-    int mv[2];
-    /* Prevent startup from being displayed as four open contacts. */
-    bool ready;
-    /* Keep light settings across navigation and inactivity. */
-    lights_t lights;
-    /* Only a fresh menu press arms a tap or hold. */
-    bool armed;
-    /* Capture the press target because release reports can omit coordinates. */
-    int button;
-    /* Start of the armed contact in monotonic milliseconds. */
-    int64_t pressed_at;
-    /* Last entry or interaction in monotonic milliseconds. */
-    int64_t activity;
+	/* Current page determines the controls and navigation destination. */
+	page_t page;
+	/* Pending first home tap allows a second contact to select diagnostics. */
+	bool pending;
+	/* Stable closure bits for A, B, C and D, valid only when ready. */
+	unsigned contacts;
+	/* Latest GPIO15 and GPIO16 millivolts in header order, negative until the converter responds. */
+	int mv[2];
+	/* Prevent startup from being displayed as four open contacts. */
+	bool ready;
+	/* Keep light settings across navigation and inactivity. */
+	lights_t lights;
+	/* Only a fresh menu press arms a tap or hold. */
+	bool armed;
+	/* Capture the press target because release reports can omit coordinates. */
+	int button;
+	/* Start of the armed contact in monotonic milliseconds. */
+	int64_t pressed_at;
+	/* Last entry or interaction in monotonic milliseconds. */
+	int64_t activity;
 } menu_t;
 
 /* Update the caller's menu in place. Initialize it to zero once at startup

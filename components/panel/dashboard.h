@@ -2,18 +2,18 @@
 #include "menu.h"
 
 typedef struct {
-    /* Three null-terminated readings in percent, amperes and volts order.
-       Sixteen bytes per label allow a sign, decimal digits and unit. */
-    char labels[3][16];
-    /* Clockwise endpoint in whole degrees from the bottom of the screen. */
-    int endpoint;
-    /* Remaining idle time as a percentage of the lower arc. */
-    int idle_percent;
-    /* True when the last valid report has expired, selecting red labels
-       and a warning triangle on the home screen. */
-    bool stale;
-    /* RGB565 fill selected from the unrounded charge percentage. */
-    uint16_t color;
+	/* Three null-terminated readings in percent, amperes and volts order.
+	   Sixteen bytes per label allow a sign, decimal digits and unit. */
+	char labels[3][16];
+	/* Clockwise endpoint in whole degrees from the bottom of the screen. */
+	int endpoint;
+	/* Remaining idle time as a percentage of the lower arc. */
+	int idle_percent;
+	/* True when the last valid report has expired, selecting red labels
+	   and a warning triangle on the home screen. */
+	bool stale;
+	/* RGB565 fill selected from the unrounded charge percentage. */
+	uint16_t color;
 } dashboard_t;
 
 /* Convert percent in the range 0 through 100 to a whole-degree endpoint

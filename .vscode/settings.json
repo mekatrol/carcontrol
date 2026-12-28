@@ -1,5 +1,10 @@
 {
     "cmake.configureOnOpen": false,
+    "[c]": {
+        "editor.detectIndentation": false,
+        "editor.insertSpaces": false,
+        "editor.tabSize": 4
+    },
     "idf.currentSetup": "C:\\esp\\v6.0.2\\esp-idf",
     // Treat the public headers as C when the editor has no source-file context.
     "files.associations": {
