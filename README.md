@@ -55,12 +55,17 @@ steady on/off signal.
 In ESP-IDF menuconfig, open **CarControl outputs** and set each output's
 WS2812B pixel count independently. Rebuild and flash after changing modes.
 
-- Zero (default) selects active-high on/off. The pin stays high while
-  its switch is closed and low while open.
-- Enter 1–300 for a WS2812B strip. Use the actual pixel count. Closing
-  the switch sets every pixel to full white. Opening it sends black.
+- Zero selects active-high on/off. Outputs 2–4 default to zero.
+- Enter 1–300 for a WS2812B strip. Output 1 defaults to 300 pixels.
+  Set the actual length to reduce transmission time.
 
-Switches A, B, C and D control outputs 1, 2, 3 and 4 respectively.
+Switch 1 (A) sets output 1 to full white. Switch 2 (B) selects half-bright
+red. White takes priority when both close. Opening both turns the strip off.
+In digital mode either switch drives output 1 high.
+
+Switch 3 (C) enables output 2. Switch 4 (D) enables outputs 3 and 4.
+These outputs use full white when configured as strips and turn off
+when their assigned switch opens.
 The touchscreen light menu stores separate settings.
 
 ### Two shared switch inputs

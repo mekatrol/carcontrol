@@ -26,24 +26,24 @@ menu "CarControl outputs"
     depends on IDF_TARGET_ESP32S3
 
     config CAR_OUTPUT_1_LEDS
-        int "Output 1 (switch A) WS2812B pixel count"
-        range 0 300
-        default 0
+        int "Output 1 (switch A or B) WS2812B pixel count"
+        range 0 60
+        default 60
         help
             Use zero for an active-high on/off signal. Enter the number
             of pixels for a WS2812B strip so every pixel receives a colour.
 
     config CAR_OUTPUT_2_LEDS
-        int "Output 2 (switch B) WS2812B pixel count"
-        range 0 300
+        int "Output 2 (switch C) WS2812B pixel count"
+        range 0 60
         default 0
         help
             Use zero for an active-high on/off signal. Enter the number
             of pixels for a WS2812B strip so every pixel receives a colour.
 
     config CAR_OUTPUT_3_LEDS
-        int "Output 3 (switch C) WS2812B pixel count"
-        range 0 300
+        int "Output 3 (switch D) WS2812B pixel count"
+        range 0 60
         default 0
         help
             Use zero for an active-high on/off signal. Enter the number
@@ -51,7 +51,7 @@ menu "CarControl outputs"
 
     config CAR_OUTPUT_4_LEDS
         int "Output 4 (switch D) WS2812B pixel count"
-        range 0 300
+        range 0 60
         default 0
         help
             Use zero for an active-high on/off signal. Enter the number
