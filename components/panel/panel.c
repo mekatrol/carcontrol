@@ -15,6 +15,16 @@
 #include <stdlib.h>
 
 enum {
+	/* Command byte 0x36 selects the GC9A01A memory access register so
+	   the controller can map incoming pixels to physical screen positions. */
+	MEMORY_ACCESS_CONTROL = 0x36,
+	/* This register takes one data byte because it packs direction and
+	   color order into individual bits. The stream uses this count to
+	   locate the next command. */
+	MEMORY_ACCESS_BYTES = 1,
+	/* Bit 3 selects blue, green, red order to match the panel wiring
+	   while leaving both hardware axes in their original directions. */
+	PANEL_BGR = 0x08,
 	/* Both axes span 240 pixels on this square controller memory. */
 	SIDE = 240,
 	/* Two bytes hold the five red, six green and five blue bits. */
@@ -137,9 +147,9 @@ static void initialize(spi_device_handle_t device, int dc, int reset) {
 		2,
 		0,
 		0x20,
-		0x36,
-		1,
-		0x08,
+		MEMORY_ACCESS_CONTROL,
+		MEMORY_ACCESS_BYTES,
+		PANEL_BGR,
 		0x3a,
 		1,
 		0x05,
@@ -391,32 +401,54 @@ static void draw_padlock(int y) {
 	}
 }
 
-/* Replace the entire display on device using the dc selection pin, prepared
-   screen and current menu. Reset the write window to the full panel so old
-   pixels disappear. Convert each row to high byte first and send it before
-   reusing the shared buffer. Only the display task may call this function. */
+/* Call from the display task alone after panel initialization to replace
+   the full frame. device is the initialized SPI handle and dc is the GPIO
+   number selecting commands or pixel data. screen and menu point to initialized
+   snapshots borrowed until return. keep_awake requests the home page padlock.
+   Send the bottom dashboard row first to mirror Y using one shared row buffer.
+   This void function waits for each SPI transfer before reusing the buffer.
+   Transfer failures are handled by the SPI helpers. */
 static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen, const menu_t *menu, bool keep_awake) {
 	/* Both address ranges use inclusive big-endian endpoints. The high
 	   bytes are zero because all coordinates fit in one byte. */
 	static const uint8_t bounds[] = { 0, 0, 0, SIDE - 1 };
-	/* Set columns and rows before restarting the pixel cursor at the origin. */
-	const uint8_t columns      = 0x2a;
-	const uint8_t rows         = 0x2b;
+	/* Command 0x2a selects the horizontal span so every row covers the panel. */
+	const uint8_t columns = 0x2a;
+	/* Command 0x2b selects the vertical span so every old row is overwritten. */
+	const uint8_t rows = 0x2b;
+	/* Command 0x2c starts pixel writes at the first address of the window. */
 	const uint8_t write_pixels = 0x2c;
+	/* Set both spans before writing so the cursor starts at the panel origin. */
 	command(device, dc, columns, bounds, sizeof(bounds));
 	command(device, dc, rows, bounds, sizeof(bounds));
 	command(device, dc, write_pixels, NULL, 0);
 
 	/* Replace every pixel so shorter labels erase the entire old footprint. */
-	for (int y = 0; y < SIDE; y++) {
+	for (int remaining = SIDE; remaining > 0; remaining--) {
+		/* Row indices start at zero, so the last remaining row is one
+		   below the count. Draw it first to retain the verified vertical orientation. */
+		const int y = remaining - 1;
 		dashboard_row(screen, menu, y, row);
+
+		/* Use the same source row for the overlay so it follows the dashboard. */
 		if (menu->page == HOME && keep_awake) {
 			draw_padlock(y);
 		}
-		/* Swap the CPU words so SPI sends each high byte first. */
-		for (int x = 0; x < SIDE; x++) {
-			row[x] = __builtin_bswap16(row[x]);
+
+		/* The mounted panel displays the first pixel on the right. Exchange
+		   opposite pixels so the dashboard's right edge arrives first.
+		   The even row width gives each pixel exactly one partner. */
+		for (int left = 0; left < SIDE / 2; left++) {
+			/* Count back from the last zero-based index to find the partner.
+			   Save the left pixel before overwriting its buffer slot. */
+			const int      right    = SIDE - 1 - left;
+			const uint16_t original = row[left];
+			/* Reverse the bytes during the exchange because SPI needs the
+			   high byte first and the CPU stores the low byte first. */
+			row[left]  = __builtin_bswap16(row[right]);
+			row[right] = __builtin_bswap16(original);
 		}
+
 		/* The controller advances to the next row after the last column. */
 		send(device, dc, true, row, sizeof(row));
 	}
