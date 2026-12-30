@@ -9,8 +9,8 @@
 enum {
 	/* Two seconds distinguish navigation from a short tap. */
 	HOLD_MS = 2000,
-	/* Allow 350 milliseconds between home taps to distinguish a double tap. */
-	DOUBLE_MS = 350,
+	/* Allow 750 milliseconds between home taps to distinguish a double tap. */
+	DOUBLE_MS = 750,
 	/* Twenty seconds of inactivity close either menu. */
 	TIMEOUT_MS = 20000,
 	/* Four equally spaced controls occupy the dial quadrants. */
