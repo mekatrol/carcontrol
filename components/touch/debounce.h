@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Keep the original 50 ms stability window on both edges to filter chatter. */
+/* Use a 50 ms stability window on both edges to filter chatter. */
 enum { STABLE_US = 50000 };
 
 typedef struct {

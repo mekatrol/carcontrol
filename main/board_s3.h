@@ -22,25 +22,10 @@ enum {
 	TOUCH_RESET = 13,
 	/* GPIO5 signals new reports so idle reads can sleep. */
 	TOUCH_IRQ = 5,
-	/* GPIO15 feeds channel 4 of the second analog-to-digital converter.
-	 * A 10 kΩ resistor pulls the input toward 3.3 V. Closing switch A
-	 * connects it to ground through 10 kΩ and closing B uses 4.7 kΩ.
-	 * These paths give four distinct voltages so one pin can report
-	 * either switch, both switches, or neither. */
-	SWITCH_AB_ADC = 15,
-	/* GPIO16 feeds ADC2 channel 5 beside GPIO15. The same resistor
-	 * network gives C and D four voltage levels independent of A and B. */
-	SWITCH_CD_ADC = 16,
-	/* GPIO17 carries output 1 so its on/off level or LED data can
-	 * be controlled independently of the other channels. */
+	/* GPIO15 senses switch 1 to ground so white can be selected independently. */
+	SWITCH_WHITE_PIN = 15,
+	/* GPIO16 senses switch 2 to ground so red has its own input. */
+	SWITCH_RED_PIN = 16,
+	/* GPIO17 sends pixel data through IO board output 1 to the strip. */
 	IO_OUTPUT_1 = 17,
-	/* GPIO18 carries output 2 so its on/off level or LED data can
-	 * be controlled independently of the other channels. */
-	IO_OUTPUT_2 = 18,
-	/* GPIO21 carries output 3 so its on/off level or LED data can
-	 * be controlled independently of the other channels. */
-	IO_OUTPUT_3 = 21,
-	/* GPIO33 carries output 4 so its on/off level or LED data can
-	 * be controlled independently of the other channels. */
-	IO_OUTPUT_4 = 33,
 };

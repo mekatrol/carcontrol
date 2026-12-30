@@ -1,9 +1,18 @@
 #include "esp_err.h"
 #include <stdbool.h>
 #pragma once
-#include "vedirect.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+
+typedef struct {
+	/* Volts converted from millivolts for the dashboard. */
+	float voltage;
+	/* Signed amperes converted from milliamperes to show discharge. */
+	float current;
+	/* Percent converted from tenths to show remaining charge. */
+	float charge;
+} battery_sample_t;
+
 /* Create the shared reading queue once before starting the receiver task.
    Reserve one complete sample so a fast producer can replace old data
    without waiting for a frame. Abort on allocation failure because the display
@@ -13,7 +22,7 @@ void panel_init_readings(void);
    single queue slot without blocking so the next frame sees a consistent
    voltage, current and charge while the reader keeps draining bytes.
    Discard the sample if initialization has not created the queue yet. */
-void panel_publish(ve_sample_t sample);
+void panel_publish(battery_sample_t sample);
 
 /* Start the sole touch reader once after touch_start and before panel_run.
    Return after creating the edge queue and task or abort on failure.
@@ -28,9 +37,9 @@ void panel_start_input(void);
    on startup, wake and sleep, blocking this task. Select live or missing readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. The snapshot callback
-   fills a closure mask and two millivolt readings in GPIO15, GPIO16 order. */
+   writes the stable two-switch mask without blocking and returns false until ready. */
 void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor,
-               bool (*snapshot)(unsigned *mask, int *mv));
+               bool (*snapshot)(unsigned *mask));
 
 /* Register the optional BLE power callback once before starting the display
    task. Use a permanent function or NULL for a build without Bluetooth.

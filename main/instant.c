@@ -1,5 +1,5 @@
 #include "sdkconfig.h"
-#if CONFIG_CAR_INSTANT_READOUT
+#if CONFIG_IDF_TARGET_ESP32S3
 #include "aes/esp_aes.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -177,7 +177,7 @@ static void decode(const uint8_t *address, const uint8_t *data, size_t length) {
 	}
 
 	/* Convert the wire units before replacing the dashboard sample atomically. */
-	panel_publish((ve_sample_t){
+	panel_publish((battery_sample_t){
 	    .voltage = (float)voltage / CENTIVOLTS,
 	    .current = (float)current / MILLIAMPS,
 	    .charge  = (float)charge / TENTHS,

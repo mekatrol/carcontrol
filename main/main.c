@@ -14,7 +14,7 @@
    Returns without waiting for a sample. An invalid key leaves the panel
    waiting for data. Bluetooth initialization failures abort startup. */
 void instant_start(void);
-/* Start the four output drivers once before switch sampling. Returns after
+/* Start the strip driver once before switch sampling. Returns after
    launching the worker without waiting for input. Allocation failure aborts. */
 void outputs_start(void);
 /* Run the sole display writer after input and receiver startup. Pass the main task handle as supervisor so the display can signal readiness
@@ -23,7 +23,7 @@ void outputs_start(void);
 static void display(void *supervisor) {
 	/* Keep SPI ownership here so frames cannot overlap. */
 	panel_run(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET,
-	          supervisor, switches_snapshot);
+	          supervisor, switches_read);
 }
 #endif
 
@@ -56,7 +56,7 @@ void app_main(void) {
 	/* Identify the writer in task listings for stack measurements. */
 	static const char name[] = "display";
 	/* Start sampling before the display so early switch changes are captured. */
-	/* Start the output worker first so it can clear every channel at boot. */
+	/* Start the output worker first so it can initialize the strip to black. */
 	outputs_start();
 	switches_start();
 	/* Allocate the queue before Bluetooth starts so early readings have a destination. */

@@ -14,7 +14,7 @@ enum {
 	BUS_HZ = 100000,
 	/* Register 2 reports the number of fingers, independent of gestures. */
 	POINTS = 2,
-	/* Hold reset for 10 ms to exceed the original 5 ms pulse. */
+	/* Hold reset for 10 ms to exceed the controller reset interval. */
 	RESET_MS = 10,
 	/* Allow 50 ms for the controller to restart before reading. */
 	BOOT_MS = 50,

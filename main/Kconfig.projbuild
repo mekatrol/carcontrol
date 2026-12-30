@@ -1,13 +1,8 @@
 menu "CarControl battery monitor"
     depends on IDF_TARGET_ESP32S3
 
-    config CAR_INSTANT_READOUT
-        bool
-        default y
-
     config CAR_SHUNT_MAC
         string "SmartShunt Bluetooth address (AA:BB:CC:DD:EE:FF)"
-        depends on CAR_INSTANT_READOUT
         default ""
         help
             Enter the address printed by the instant serial log.
@@ -15,7 +10,6 @@ menu "CarControl battery monitor"
 
     config CAR_SHUNT_KEY
         string "SmartShunt advertising key (32 hex digits)"
-        depends on CAR_INSTANT_READOUT
         default ""
         help
             Copy the advertising key from VictronConnect. Leave empty to
@@ -26,34 +20,9 @@ menu "CarControl outputs"
     depends on IDF_TARGET_ESP32S3
 
     config CAR_OUTPUT_1_LEDS
-        int "Output 1 (switch A or B) WS2812B pixel count"
-        range 0 60
+        int "Output 1 WS2812B pixel count"
+        range 1 60
         default 60
         help
-            Use zero for an active-high on/off signal. Enter the number
-            of pixels for a WS2812B strip so every pixel receives a colour.
-
-    config CAR_OUTPUT_2_LEDS
-        int "Output 2 (switch C) WS2812B pixel count"
-        range 0 60
-        default 0
-        help
-            Use zero for an active-high on/off signal. Enter the number
-            of pixels for a WS2812B strip so every pixel receives a colour.
-
-    config CAR_OUTPUT_3_LEDS
-        int "Output 3 (switch D) WS2812B pixel count"
-        range 0 60
-        default 0
-        help
-            Use zero for an active-high on/off signal. Enter the number
-            of pixels for a WS2812B strip so every pixel receives a colour.
-
-    config CAR_OUTPUT_4_LEDS
-        int "Output 4 (switch D) WS2812B pixel count"
-        range 0 60
-        default 0
-        help
-            Use zero for an active-high on/off signal. Enter the number
-            of pixels for a WS2812B strip so every pixel receives a colour.
+            Enter the strip length so every pixel receives its colour.
 endmenu

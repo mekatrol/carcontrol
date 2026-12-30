@@ -243,7 +243,7 @@ static void draw(spi_device_handle_t device, int dc, const dashboard_t *screen, 
 
 typedef struct {
 	/* Validated charge, current and voltage copied together for one frame. */
-	ve_sample_t sample;
+	battery_sample_t sample;
 	/* Monotonic milliseconds since boot at publication, paired with the
 	   measurements so a concurrent update cannot mix ages and readings. */
 	int64_t received_ms;
@@ -317,7 +317,7 @@ void panel_init_readings(void) {
    single queue slot without blocking so the next frame sees a consistent
    voltage, current and charge while the reader keeps draining bytes.
    Discard the sample if initialization has not created the queue yet. */
-void panel_publish(ve_sample_t sample) {
+void panel_publish(battery_sample_t sample) {
 	/* Replace stale data atomically to keep all three measurements together. */
 	if (readings) {
 		/* Record arrival before copying both fields into the queue so slow
@@ -377,9 +377,9 @@ static void set_sleep_policy(bool sleeping) {
    on startup, wake and sleep, blocking this task. Select live or missing readings,
    draw the current page and wait for touch edges or timer ticks. Fatal
    hardware setup or transfer errors stop the application. The snapshot callback
-   fills a closure mask and two millivolt readings in GPIO15, GPIO16 order. */
+   writes the stable two-switch mask without blocking and returns false until ready. */
 void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHandle_t supervisor,
-               bool (*snapshot)(unsigned *mask, int *mv)) {
+               bool (*snapshot)(unsigned *mask)) {
 	/* Configure the control lines separately from the SPI peripheral so
 	   the backlight stays off while reset clears the display memory. */
 	gpio_config_t outputs = {
@@ -477,7 +477,7 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
 		} else {
 			/* Initialize the drawing fields and flag missing data so zeroes
 			   cannot be mistaken for a measured empty battery. */
-			const ve_sample_t missing = { 0 };
+			const battery_sample_t missing = { 0 };
 			dashboard_prepare(&screen, missing.charge, missing.current, missing.voltage);
 			screen.stale = true;
 		}
@@ -491,7 +491,7 @@ void panel_run(int light, int dc, int cs, int clock, int data, int reset, TaskHa
 		}
 		/* Freeze both readings for the frame so rows agree during a transition. */
 		if (menu.page == DEBUG) {
-			menu.ready = snapshot(&menu.contacts, menu.mv);
+			menu.ready = snapshot(&menu.contacts);
 		}
 		draw(device, dc, &screen, &menu, keep_awake);
 		/* Reveal the completed frame so startup hides stale pixels. */

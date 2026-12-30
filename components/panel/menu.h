@@ -27,11 +27,9 @@ typedef struct {
 	page_t page;
 	/* Pending first home tap allows a second contact to select diagnostics. */
 	bool pending;
-	/* Stable closure bits for A, B, C and D, valid only when ready. */
+	/* Bits 0 and 1 identify closed switches 1 and 2 for diagnostics. */
 	unsigned contacts;
-	/* Latest GPIO15 and GPIO16 millivolts in header order, negative until the converter responds. */
-	int mv[2];
-	/* Prevent startup from being displayed as four open contacts. */
+	/* Wait for both inputs before showing open contacts at startup. */
 	bool ready;
 	/* Keep light settings across navigation and inactivity. */
 	lights_t lights;

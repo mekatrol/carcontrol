@@ -235,32 +235,20 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 	const int  *positions = centers;
 	const int  *sizes     = scales;
 	size_t      count     = sizeof(centers) / sizeof(centers[0]);
-	/* Fit two voltage rows and two contact rows inside the round bezel. */
-	static const int debug_y[] = { 39, 75, 101, 129, 155, 201 };
-	/* Double the font so both pin numbers and readings remain legible. */
-	static const int debug_scale[] = { 2, 2, 2, 2, 2, 2 };
-	/* Match the four closure bits in header order to show simultaneous presses. */
-	static const unsigned bits[] = { 1, 2, 4, 8 };
-	/* Keep pin and millivolt value together to identify each resistor network. */
-	static const char *formats[] = { "GPIO15 %d MV", "GPIO16 %d MV" };
-	/* Reserve space for both formatted readings throughout this scanline. */
-	char        voltage[2][24];
-	const char *debug[] = { "DEBUG", "GPIO15 -- MV", "A -- B --",
-		                    "GPIO16 -- MV", "C -- D --", "TAP HOME" };
+	/* Place four rows at pixel centers that fit inside the round bezel. */
+	static const int debug_y[] = { 45, 95, 145, 195 };
+	/* Double each glyph to make the input states legible. */
+	static const int debug_scale[] = { 2, 2, 2, 2 };
+	/* Match the published closure bits so both switches can show ON together. */
+	static const unsigned first = 1;
+	static const unsigned second = 2;
+	/* Show pending markers during startup so unknown contacts look distinct. */
+	const char *debug[] = { "DEBUG", "GPIO15 --", "GPIO16 --", "TAP HOME" };
 	if (menu->page == DEBUG) {
-		/* Show valid readings immediately so wiring can be checked during debounce. */
-		for (unsigned pair = 0; pair < 2; ++pair) {
-			if (menu->mv[pair] >= 0) {
-				snprintf(voltage[pair], sizeof(voltage[pair]), formats[pair], menu->mv[pair]);
-				debug[1 + pair * 2] = voltage[pair];
-			}
-		}
-		/* Keep pending markers until both networks have qualified. */
+		/* Label each pin directly to help check the wiring. */
 		if (menu->ready) {
-			static const char *ab[] = { "A OFF B OFF", "A ON B OFF", "A OFF B ON", "A ON B ON" };
-			static const char *cd[] = { "C OFF D OFF", "C ON D OFF", "C OFF D ON", "C ON D ON" };
-			debug[2]                = ab[menu->contacts & (bits[0] | bits[1])];
-			debug[4]                = cd[(menu->contacts & (bits[2] | bits[3])) >> 2];
+			debug[1] = menu->contacts & first ? "GPIO15 ON" : "GPIO15 OFF";
+			debug[2] = menu->contacts & second ? "GPIO16 ON" : "GPIO16 OFF";
 		}
 		positions = debug_y;
 		sizes     = debug_scale;
