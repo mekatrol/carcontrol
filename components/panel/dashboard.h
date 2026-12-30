@@ -5,6 +5,8 @@ typedef struct {
 	/* Three null-terminated readings in percent, amperes and volts order.
 	   Sixteen bytes per label allow a sign, decimal digits and unit. */
 	char labels[3][16];
+	/* Signed amperes before rounding preserve direction for the status label. */
+	float amps;
 	/* Clockwise endpoint in whole degrees from the bottom of the screen. */
 	int endpoint;
 	/* Remaining idle time as a percentage of the lower arc. */

@@ -30,6 +30,9 @@ enum {
 	HIGH = 60,
 	/* RGB565 red highlights low charge. */
 	RED = 0xf800,
+	/* RGB565 green uses all 63 green levels and zero red and blue so
+	   charging stands out against the black screen. */
+	CHARGING_GREEN = 0x07e0,
 	/* RGB565 orange marks the middle charge range. */
 	ORANGE = 0xfda0,
 	/* RGB565 green-yellow marks the upper charge range. */
@@ -83,8 +86,10 @@ static const uint8_t glyphs[][WIDTH] = {
 	{ 127, 2, 12, 2, 127 },
 	{ 63, 64, 64, 64, 63 },
 	{ 1, 1, 127, 1, 1 },
+	{ 127, 9, 25, 41, 70 }, /* R */
+	{ 1, 2, 124, 2, 1 }, /* Y */
 };
-static const char symbols[] = "0123456789.-%AVDBCPIFONGHLESMUT";
+static const char symbols[] = "0123456789.-%AVDBCPIFONGHLESMUTRY";
 
 /* Convert percent in the range 0 through 100 to a whole-degree endpoint
    in screen. Scale from the first tick rather than zero so charge and time
@@ -114,6 +119,7 @@ void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volt
 	/* Limit the sweep to the dial and truncate percent before scaling
 	   because the original arc accepts integer charge values. */
 	int percent = (int)fminf(FULL, fmaxf(0, charge));
+	screen->amps = amps;
 	/* Default to normal labels so a fresh report clears an old warning. */
 	screen->stale        = false;
 	screen->idle_percent = 0;
@@ -130,8 +136,8 @@ void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volt
 void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_t *row) {
 	/* Use the original vertical centers in pixels and enlargement factors
 	   to keep the smaller charge above the current and voltage readings. */
-	static const int centers[] = { 45, 100, 165 };
-	static const int scales[]  = { 3, 4, 4 };
+	static const int centers[] = { 45, 100, 165, 132 };
+	static const int scales[]  = { 3, 4, 4, 2 };
 
 	/* Clear the row and evaluate angles only inside the narrow dial band
 	   to keep the cost of trigonometry low on the microcontroller. */
@@ -199,7 +205,33 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 	}
 
 	/* Share the dashboard font and clipping so diagnostics fit the round dial. */
-	const char *labels[]  = { screen->labels[0], screen->labels[1], screen->labels[2] };
+	/* Name each status so the text and colour follow the same current
+	   direction, with missing or expired readings taking priority. */
+	/* Warn that current data is unavailable on the home screen. */
+	static const char disconnected[] = "DISCONNECTED";
+	/* Identify current entering the battery on the home screen. */
+	static const char charging[] = "CHARGING";
+	/* Identify current leaving the battery on the home screen. */
+	static const char supplying[] = "SUPPLYING";
+	/* Identify zero current while connected on the home screen. */
+	static const char idle[] = "IDLE";
+	const char *status = disconnected;
+	uint16_t status_ink = RED;
+	/* Only use the signed current while the connection is live so an
+	   expired sample cannot indicate active charging or supply. */
+	if (!screen->stale) {
+		if (screen->amps > 0) {
+			status = charging;
+			status_ink = CHARGING_GREEN;
+		} else if (screen->amps < 0) {
+			status = supplying;
+			status_ink = PANEL_BLUE;
+		} else {
+			status = idle;
+			status_ink = WHITE;
+		}
+	}
+	const char *labels[] = { screen->labels[0], screen->labels[1], screen->labels[2], status };
 	const int  *positions = centers;
 	const int  *sizes     = scales;
 	size_t      count     = sizeof(centers) / sizeof(centers[0]);
@@ -247,6 +279,8 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 		uint16_t ink = screen->stale ? RED : WHITE;
 		if (menu->page == DEBUG) {
 			ink = strstr(label, "ON") ? GREEN_YELLOW : WHITE;
+		} else if (label == status) {
+			ink = status_ink;
 		}
 		int width = (int)strlen(label) * PITCH;
 		int left  = CENTER - width * scale / 2;
