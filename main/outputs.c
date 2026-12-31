@@ -5,6 +5,7 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 #include "switches.h"
+#include <stdint.h>
 #include <stdlib.h>
 
 enum {
@@ -20,6 +21,12 @@ enum {
 	HALF = 128,
 	/* Zero intensity on all three components extinguishes the strip. */
 	BLACK = 0,
+	/* Budget 3000 milliamps for the whole strip so white stays within the
+	   specified supply limit. */
+	STRIP_CURRENT_MA = 3000,
+	/* Estimate 20 milliamps per fully lit emitter because each pixel has
+	   independent red, green and blue channels. */
+	CHANNEL_CURRENT_MA = 20,
 	/* Ten million ticks per second give 100 ns pulse resolution. */
 	CLOCK_HZ = 10000000,
 	/* Four ticks high distinguish a zero bit from a one bit. */
@@ -57,6 +64,39 @@ typedef struct {
 	uint8_t blue;
 } pixel_t;
 
+/* Limit a uniform frame after switch selection and before copying pixels.
+   Pass colour by value with each channel initialized to 0 through 255.
+   Return the scaled pixel synchronously without changing shared state.
+   The configured strip length is 1 through 60 pixels. */
+static pixel_t limit_current(pixel_t colour) {
+	/* Sum the channel levels because each emitter contributes independently
+	   to the estimated current. Black needs no scaling and would divide by zero. */
+	const uint32_t rgb_sum = (uint32_t)colour.red + colour.green + colour.blue;
+	if (rgb_sum == BLACK) {
+		return colour;
+	}
+
+	/* Use 64-bit products to preserve the budget before division. One FULL
+	   converts channel levels to fractions of maximum current. The second
+	   expresses the allowed brightness on the same byte scale. Round down
+	   so the estimated strip current stays within the budget. */
+	const uint64_t denominator =
+	    (uint64_t)CONFIG_CAR_OUTPUT_1_LEDS * CHANNEL_CURRENT_MA * rgb_sum;
+
+	const uint64_t intensity = (uint64_t)STRIP_CURRENT_MA * FULL * FULL / denominator;
+
+	if (intensity >= FULL) {
+		return colour;
+	}
+
+	/* Apply the same fraction to every channel to preserve the colour as
+	   closely as whole byte levels allow. */
+	colour.red   = (uint16_t)colour.red * intensity / FULL;
+	colour.green = (uint16_t)colour.green * intensity / FULL;
+	colour.blue  = (uint16_t)colour.blue * intensity / FULL;
+	return colour;
+}
+
 /* Own output 1 for the application lifetime. FreeRTOS passes unused as NULL.
    Clear retained pixels at boot and follow stable closures. Wait up to
    100 ms per transfer before reusing the frame. Abort on driver errors
@@ -68,11 +108,11 @@ static void drive(void *unused) {
 	static_assert(sizeof(pixel_t) == COMPONENTS, "WS2812B pixels must be packed");
 
 	/* Keep the two switch colours independent so each can be tuned separately. */
-	const pixel_t               white   = { FULL, FULL, FULL };
+	const pixel_t               white    = { FULL, FULL, FULL };
 	const pixel_t               red_half = { BLACK, HALF, BLACK };
 	const pixel_t               red_full = { BLACK, FULL, BLACK };
-	const pixel_t               dark    = { BLACK, BLACK, BLACK };
-	rmt_encoder_handle_t        encoder = NULL;
+	const pixel_t               dark     = { BLACK, BLACK, BLACK };
+	rmt_encoder_handle_t        encoder  = NULL;
 	rmt_channel_handle_t        channel;
 	const rmt_transmit_config_t transmit = { 0 };
 
@@ -97,11 +137,11 @@ static void drive(void *unused) {
 
 	/* Dedicate one transmitter to GPIO17 so timing stays independent of CPU load. */
 	const rmt_tx_channel_config_t config = {
-		.gpio_num = IO_OUTPUT_1,
-		.clk_src = RMT_CLK_SRC_DEFAULT,
-		.resolution_hz = CLOCK_HZ,
+		.gpio_num          = IO_OUTPUT_1,
+		.clk_src           = RMT_CLK_SRC_DEFAULT,
+		.resolution_hz     = CLOCK_HZ,
 		.mem_block_symbols = SYMBOLS,
-		.flags.with_dma = true,
+		.flags.with_dma    = true,
 		.trans_queue_depth = QUEUE_DEPTH
 	};
 	ESP_ERROR_CHECK(rmt_new_tx_channel(&config, &channel));
@@ -125,6 +165,10 @@ static void drive(void *unused) {
 		} else if (mask & SWITCH_WHITE) {
 			colour = white;
 		}
+
+		/* Limit the selected colour once because every pixel shares it and
+		   the switch settings already encode the requested brightness. */
+		colour = limit_current(colour);
 
 		/* Repeat the colour because each pixel consumes its own three bytes. */
 		for (unsigned pixel = 0; pixel < CONFIG_CAR_OUTPUT_1_LEDS; ++pixel) {
