@@ -14,11 +14,7 @@ typedef struct {
 	int64_t changed_at;
 } debounce_t;
 
-/* Filter one raw contact sample without blocking the display task. Zero state
-   once and reuse it for the same controller. Pass contact as the current down
-   level and now as monotonic microseconds. Restart the stability window on
-   each change. Return true only when a new level persists for 50 ms and copy
-   that level to state->pressed so the caller can distinguish both edges. */
+/* Filter one raw contact sample without blocking the display task. Zero state once and reuse it for the same controller. Pass contact as the current down level and now as monotonic microseconds. Restart the stability window on each change. Return true only when a new level persists for 50 ms and copy that level to state->pressed so the caller can distinguish both edges. */
 static inline bool debounce_edge(debounce_t *state, bool contact, int64_t now) {
 	/* Restart the window whenever the raw level changes. */
 	if (contact != state->candidate) {

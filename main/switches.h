@@ -9,11 +9,8 @@ enum {
 };
 
 
-/* Call once during S3 startup to launch the GPIO15 and GPIO16 reader. Returns after
-   task creation. Startup errors abort because input would be unavailable. */
-void switches_start(void);
+/* Call once during S3 startup to launch the GPIO15 and GPIO16 reader. Returns after task creation. Startup errors abort because input would be unavailable. */
+void switches_start();
 
-/* Read the latest stable closure mask from any task without blocking.
-   Zero means all open. Returns false until both inputs stabilize
-   and leaves mask untouched. Supply writable unsigned storage for mask. */
+/* Read the latest stable closure mask from any task without blocking. Zero means all open. Returns false until both inputs stabilize and leaves mask untouched. Supply writable unsigned storage for mask. */
 bool switches_read(unsigned *mask);

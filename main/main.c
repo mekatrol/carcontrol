@@ -10,20 +10,14 @@
 #include "panel.h"
 #include "switches.h"
 #include "touch.h"
-/* Call once after panel_init_readings to start passive Bluetooth reception.
-   Returns without waiting for a sample. An invalid key leaves the panel
-   waiting for data. Bluetooth initialization failures abort startup. */
-void instant_start(void);
-/* Start the strip driver once before switch sampling. Returns after
-   launching the worker without waiting for input. Allocation failure aborts. */
-void outputs_start(void);
-/* Run the sole display writer after input and receiver startup. Pass the main task handle as supervisor so the display can signal readiness
-   after SPI setup. The handle stays valid throughout the permanent drawing loop.
-   Hardware errors abort startup through the panel driver. */
+/* Call once after panel_init_readings to start passive Bluetooth reception. Returns without waiting for a sample. An invalid key leaves the panel waiting for data. Bluetooth initialization failures abort startup. */
+void instant_start();
+/* Start the strip driver once before switch sampling. Returns after launching the worker without waiting for input. Allocation failure aborts. */
+void outputs_start();
+/* Run the sole display writer after input and receiver startup. Pass the main task handle as supervisor so the display can signal readiness after SPI setup. The handle stays valid throughout the permanent drawing loop. Hardware errors abort startup through the panel driver. */
 static void display(void *supervisor) {
 	/* Keep SPI ownership here so frames cannot overlap. */
-	panel_run(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET,
-	          supervisor, switches_read);
+	panel_run(LCD_LIGHT, LCD_DC, LCD_CS, LCD_CLOCK, LCD_DATA, LCD_RESET, supervisor, switches_read);
 }
 #endif
 
@@ -37,15 +31,12 @@ enum {
 };
 #if !CONFIG_IDF_TARGET_ESP32S3
 
-/* Include the compiled chip name and a counter so the operator can verify
-   the selected target and distinguish a running board from repeated resets. */
+/* Include the compiled chip name and a counter so the operator can verify the selected target and distinguish a running board from repeated resets. */
 static const char heartbeat_format[] = "car_system %s heartbeat %u\n";
 
 #endif
-/* Start workers once on the ESP-IDF main task, then supervise scheduling
-   indefinitely. Abort on startup or watchdog errors so a failed monitor
-   cannot leave the board running without supervision. */
-void app_main(void) {
+/* Start workers once on the ESP-IDF main task, then supervise scheduling indefinitely. Abort on startup or watchdog errors so a failed monitor cannot leave the board running without supervision. */
+void app_main() {
 #if CONFIG_IDF_TARGET_ESP32S3
 	enum {
 		/* Reserve 4096 bytes for drawing, menu state and SPI calls. */
@@ -67,8 +58,7 @@ void app_main(void) {
 	touch_start(TOUCH_SDA, TOUCH_SCL, TOUCH_RESET, TOUCH_IRQ);
 	panel_start_input();
 	/* Start the writer only after its input queues exist. */
-	if (xTaskCreate(display, name, DISPLAY_STACK, xTaskGetCurrentTaskHandle(),
-	                DISPLAY_PRIORITY, NULL) != pdPASS) {
+	if (xTaskCreate(display, name, DISPLAY_STACK, xTaskGetCurrentTaskHandle(), DISPLAY_PRIORITY, NULL) != pdPASS) {
 		/* Stop startup because no worker can display the readings. */
 		abort();
 	}
@@ -78,15 +68,13 @@ void app_main(void) {
 	/* Start at zero on each boot so a restart is visible on the console. */
 	unsigned int count = 0;
 #endif
-	/* Set one bit per active core so starvation on either core triggers
-	   the reboot handler even when the main task can still run. */
+	/* Set one bit per active core so starvation on either core triggers the reboot handler even when the main task can still run. */
 	const esp_task_wdt_config_t config = {
 		.timeout_ms     = TIMEOUT_MS,
 		.idle_core_mask = (1U << configNUMBER_OF_CORES) - 1U,
 		.trigger_panic  = true,
 	};
-	/* Update the automatic ESP-IDF watchdog or initialize it on builds
-	   that defer setup until application startup. */
+	/* Update the automatic ESP-IDF watchdog or initialize it on builds that defer setup until application startup. */
 	esp_err_t result = esp_task_wdt_reconfigure(&config);
 	if (result == ESP_ERR_INVALID_STATE) {
 		/* Install the timer because automatic setup was disabled. */

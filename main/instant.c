@@ -64,16 +64,13 @@ enum {
 	TENTHS = 10,
 };
 
-/* Keep the binary advertising key for the lifetime of the scanning task
-   so each packet can be checked without parsing the configuration again. */
+/* Keep the binary advertising key for the lifetime of the scanning task so each packet can be checked without parsing the configuration again. */
 static uint8_t key[BLOCK_BYTES];
 
-/* Store the selected address in NimBLE byte order for comparison before
-   parsing any advertisement from another vehicle. */
+/* Store the selected address in NimBLE byte order for comparison before parsing any advertisement from another vehicle. */
 static uint8_t target[MAC_BYTES];
 
-/* An empty setting permits address discovery only so an unconfigured
-   dashboard cannot display a nearby vehicle's measurements. */
+/* An empty setting permits address discovery only so an unconfigured dashboard cannot display a nearby vehicle's measurements. */
 static const bool discovery = sizeof(CONFIG_CAR_SHUNT_MAC) == 1;
 
 /* Use a stable serial log tag so the operator can isolate radio diagnostics. */
@@ -94,31 +91,23 @@ static unsigned invalid;
 /* Count published samples to compare reception with the display timeout. */
 static unsigned published;
 
-/* Inspect a manufacturer field during a scan callback. address borrows
-   six bytes in NimBLE order for discovery logging. data borrows
-   length bytes from NimBLE until the callback returns. Publish a complete
-   sample without waiting for drawing, or silently discard malformed,
-   unrelated, unavailable or undecipherable measurements. */
+/* Inspect a manufacturer field during a scan callback. address borrows six bytes in NimBLE order for discovery logging. data borrows length bytes from NimBLE until the callback returns. Publish a complete sample without waiting for drawing, or silently discard malformed, unrelated, unavailable or undecipherable measurements. */
 static void decode(const uint8_t *address, const uint8_t *data, size_t length) {
-	/* Check the company identifier first so nearby devices do not inflate
-	   the Victron count. Require both bytes before reading the identifier. */
+	/* Check the company identifier first so nearby devices do not inflate the Victron count. Require both bytes before reading the identifier. */
 	if (length < sizeof(uint16_t) || (data[0] | data[1] << BYTE_BITS) != COMPANY) {
 		return;
 	}
 	++victron;
 
-	/* Require a complete record before checking its layout so truncated
-	   advertisements cannot cause reads beyond the radio buffer. */
+	/* Require a complete record before checking its layout so truncated advertisements cannot cause reads beyond the radio buffer. */
 	if (length < HEADER + PAYLOAD || data[2] != PRODUCT || data[6] != MONITOR) {
 		return;
 	}
 	++monitors;
 
-	/* Print the address in conventional order for copying into sdkconfig.
-	   Stop here so discovery never decrypts or publishes any reading. */
+	/* Print the address in conventional order for copying into sdkconfig. Stop here so discovery never decrypts or publishes any reading. */
 	if (discovery) {
-		ESP_LOGI(tag, "SmartShunt candidate MAC=%02X:%02X:%02X:%02X:%02X:%02X",
-		         address[5], address[4], address[3], address[2], address[1], address[0]);
+		ESP_LOGI(tag, "SmartShunt candidate MAC=%02X:%02X:%02X:%02X:%02X:%02X", address[5], address[4], address[3], address[2], address[1], address[0]);
 		return;
 	}
 
@@ -128,10 +117,7 @@ static void decode(const uint8_t *address, const uint8_t *data, size_t length) {
 	}
 	++matches;
 
-	/* AES counter mode encrypts a counter and combines it with the radio
-	   bytes to recover plaintext. Start with the packet counter followed
-	   by zeroes. All required fields fit in the first block, so counter
-	   increment order never affects this reading. */
+	/* AES counter mode encrypts a counter and combines it with the radio bytes to recover plaintext. Start with the packet counter followed by zeroes. All required fields fit in the first block, so counter increment order never affects this reading. */
 	uint8_t         counter[BLOCK_BYTES] = { data[COUNTER], data[COUNTER + 1] };
 	uint8_t         stream[BLOCK_BYTES]  = { 0 };
 	uint8_t         plain[PAYLOAD];
@@ -141,8 +127,7 @@ static void decode(const uint8_t *address, const uint8_t *data, size_t length) {
 	int result = esp_aes_setkey(&aes, key, BLOCK_BYTES * BYTE_BITS);
 	if (!result) {
 		/* Limit decryption to the known layout to tolerate future extensions. */
-		result = esp_aes_crypt_ctr(&aes, PAYLOAD, &offset, counter, stream,
-		                           data + HEADER, plain);
+		result = esp_aes_crypt_ctr(&aes, PAYLOAD, &offset, counter, stream, data + HEADER, plain);
 	}
 	esp_aes_free(&aes);
 	if (result) {
@@ -151,24 +136,20 @@ static void decode(const uint8_t *address, const uint8_t *data, size_t length) {
 		return;
 	}
 
-	/* Assemble little-endian fields with the least significant byte first.
-	   Skip time remaining, alarms and auxiliary readings because the panel
-	   only needs voltage, current and charge. */
+	/* Assemble little-endian fields with the least significant byte first. Skip time remaining, alarms and auxiliary readings because the panel only needs voltage, current and charge. */
 	int voltage = plain[2] | plain[3] << BYTE_BITS;
 	int current = (plain[8] | plain[9] << BYTE_BITS |
 	               plain[10] << (2 * BYTE_BITS)) >>
 	              AUX_BITS;
 	int charge = ((plain[13] | plain[14] << BYTE_BITS) >> CONSUMED_BITS) & CHARGE_MASK;
 
-	/* Reject missing codes and impossible percentages so bad packets
-	   cannot extend the lifetime of a previous valid reading. */
+	/* Reject missing codes and impossible percentages so bad packets cannot extend the lifetime of a previous valid reading. */
 	if (voltage == NO_VOLTAGE || current == NO_CURRENT || charge > MAX_CHARGE) {
 		++invalid;
 		return;
 	}
 
-	/* Subtract the full field range when the sign bit is set to recover
-	   negative readings without relying on signed shifts or bitfields. */
+	/* Subtract the full field range when the sign bit is set to recover negative readings without relying on signed shifts or bitfields. */
 	if (voltage & VOLTAGE_SIGN) {
 		voltage -= 2 * VOLTAGE_SIGN;
 	}
@@ -186,36 +167,27 @@ static void decode(const uint8_t *address, const uint8_t *data, size_t length) {
 	++published;
 }
 
-/* Handle discovery events on the Bluetooth host task. event is a borrowed
-   NimBLE event valid only during this call. unused is always NULL because
-   the scanner has one configured key. Return zero to keep scanning even
-   when an advertisement is malformed. Never wait for a display update. */
-static int receive(struct ble_gap_event *event, void *unused) {
-	/* Only discovery reports contain advertisement bytes. Let NimBLE
-	   locate the manufacturer field because other fields can precede it. */
+/* Handle discovery events on the Bluetooth host task. event is a borrowed NimBLE event valid only during this call. The context pointer is always NULL because the scanner has one configured key. Return zero to keep scanning even when an advertisement is malformed. Never wait for a display update. */
+static int receive(struct ble_gap_event *event, void *) {
+	/* Only discovery reports contain advertisement bytes. Let NimBLE locate the manufacturer field because other fields can precede it. */
 	if (event->type == BLE_GAP_EVENT_DISC) {
 		/* Count all reports before parsing to detect unrelated radio traffic. */
 		++reports;
-		/* Report cumulative counts at most once per timeout interval so
-		   busy radio traffic cannot flood the serial port. */
+		/* Report cumulative counts at most once per timeout interval so busy radio traffic cannot flood the serial port. */
 		static int64_t last_report;
 		int64_t        now = esp_timer_get_time();
 		if (now - last_report >= REPORT_US) {
 			last_report = now;
-			ESP_LOGI(tag, "BLE=%u Victron=%u monitor=%u hint=%u cipher_errors=%u invalid=%u samples=%u",
-			         reports, victron, monitors, matches, cipher_errors, invalid, published);
+			ESP_LOGI(tag, "BLE=%u Victron=%u monitor=%u hint=%u cipher_errors=%u invalid=%u samples=%u", reports, victron, monitors, matches, cipher_errors, invalid, published);
 		}
 
-		/* Reject foreign addresses before parsing their data. Keep counting
-		   radio traffic so a wrong address is distinguishable from silence. */
+		/* Reject foreign addresses before parsing their data. Keep counting radio traffic so a wrong address is distinguishable from silence. */
 		const uint8_t *address = event->disc.addr.val;
 		if (!discovery && memcmp(address, target, sizeof(target))) {
 			return 0;
 		}
 		struct ble_hs_adv_fields fields;
-		if (!ble_hs_adv_parse_fields(&fields, event->disc.data,
-		                             event->disc.length_data) &&
-		    fields.mfg_data) {
+		if (!ble_hs_adv_parse_fields(&fields, event->disc.data, event->disc.length_data) && fields.mfg_data) {
 			/* Consume borrowed bytes before NimBLE reuses the radio buffer. */
 			decode(address, fields.mfg_data, fields.mfg_data_len);
 		}
@@ -223,20 +195,15 @@ static int receive(struct ble_gap_event *event, void *unused) {
 	return 0;
 }
 
-/* Start discovery when NimBLE synchronizes with the controller at boot
-   or after a reset. Takes no arguments and returns after scheduling the
-   scan. Abort on setup failure because no reports could arrive. */
-static void scan(void) {
-	/* Select the controller's available address and listen without sending
-	   requests. Keep repeated readings for freshness and suppress duplicate
-	   discovery reports to limit address logging. */
+/* Start discovery when NimBLE synchronizes with the controller at boot or after a reset. Takes no arguments and returns after scheduling the scan. Abort on setup failure because no reports could arrive. */
+static void scan() {
+	/* Select the controller's available address and listen without sending requests. Keep repeated readings for freshness and suppress duplicate discovery reports to limit address logging. */
 	uint8_t                          address;
 	const struct ble_gap_disc_params parameters = {
 		.passive           = true,
 		.filter_duplicates = discovery,
 	};
-	if (ble_hs_id_infer_auto(false, &address) ||
-	    ble_gap_disc(address, BLE_HS_FOREVER, &parameters, receive, NULL)) {
+	if (ble_hs_id_infer_auto(false, &address) || ble_gap_disc(address, BLE_HS_FOREVER, &parameters, receive, NULL)) {
 		/* Restart through the panic handler if discovery cannot run. */
 		abort();
 	}
@@ -244,32 +211,24 @@ static void scan(void) {
 	ESP_LOGI(tag, "Passive scan started");
 }
 
-/* Run the host event loop on the task created by NimBLE after startup.
-   unused is NULL because configuration lives for the whole boot. Block
-   until the host stops, then release the task through the port driver. */
-static void host_task(void *unused) {
+/* Run the host event loop on the task created by NimBLE after startup. The context pointer is NULL because configuration lives for the whole boot. Block until the host stops, then release the task through the port driver. */
+static void host_task(void *) {
 	/* Let the host dispatch radio events independently of rendering. */
 	nimble_port_run();
 	/* Release the worker if the host loop ever exits. */
 	nimble_port_freertos_deinit();
 }
 
-/* Start the sole passive receiver once after the panel queue exists.
-   Read the build-time address and key without logging the key. Return without
-   starting Bluetooth for malformed settings so the panel warns
-   about missing data. Abort on storage or controller initialization errors.
-   Successful startup schedules the host without waiting for radio traffic. */
-void instant_start(void) {
-	/* Define accepted hexadecimal digits for both settings so invalid input cannot
-	   silently select a different device. */
+/* Start the sole passive receiver once after the panel queue exists. Read the build-time address and key without logging the key. Return without starting Bluetooth for malformed settings so the panel warns about missing data. Abort on storage or controller initialization errors. Successful startup schedules the host without waiting for radio traffic. */
+void instant_start() {
+	/* Define accepted hexadecimal digits for both settings so invalid input cannot silently select a different device. */
 	static const char digits[] = "0123456789abcdefABCDEF";
 	const char       *mac      = CONFIG_CAR_SHUNT_MAC;
 	if (discovery) {
 		/* Explain why the dashboard stays empty until a device is selected. */
 		ESP_LOGW(tag, "Discovery only: set CONFIG_CAR_SHUNT_MAC in sdkconfig.esp32s3");
 	} else {
-		/* Accept the compact app format or the colon-separated serial
-		   format. Check the length first to keep every pair in bounds. */
+		/* Accept the compact app format or the colon-separated serial format. Check the length first to keep every pair in bounds. */
 		const size_t length  = strlen(mac);
 		const bool   compact = length == MAC_BYTES * MAC_DIGITS;
 		if (!compact && length != MAC_BYTES * MAC_STRIDE - 1) {
@@ -277,23 +236,19 @@ void instant_start(void) {
 			return;
 		}
 		for (size_t i = 0; i < MAC_BYTES; ++i) {
-			/* Check each pair and any required separator before conversion
-			   because strtoul alone accepts partial numbers and whitespace. */
+			/* Check each pair and any required separator before conversion because strtoul alone accepts partial numbers and whitespace. */
 			const char *part = mac + i * (compact ? MAC_DIGITS : MAC_STRIDE);
-			if (strspn(part, digits) < MAC_DIGITS ||
-			    (!compact && i + 1 < MAC_BYTES && part[MAC_DIGITS] != ':')) {
+			if (strspn(part, digits) < MAC_DIGITS || (!compact && i + 1 < MAC_BYTES && part[MAC_DIGITS] != ':')) {
 				ESP_LOGW(tag, "Invalid SmartShunt MAC, expected AABBCCDDEEFF or AA:BB:CC:DD:EE:FF");
 				return;
 			}
-			/* Isolate one byte so conversion stops before the next compact
-			   pair. Reverse printed order to match NimBLE's address array. */
+			/* Isolate one byte so conversion stops before the next compact pair. Reverse printed order to match NimBLE's address array. */
 			char pair[]               = { part[0], part[1], '\0' };
 			target[MAC_BYTES - 1 - i] = strtoul(pair, NULL, 1 << HEX_BITS);
 		}
 	}
 
-	/* Require a complete key for normal reception. Discovery needs no key
-	   because it stops before the encrypted payload. */
+	/* Require a complete key for normal reception. Discovery needs no key because it stops before the encrypted payload. */
 	const char *text = CONFIG_CAR_SHUNT_KEY;
 	if (!discovery && (strlen(text) != 2 * BLOCK_BYTES || strspn(text, digits) != 2 * BLOCK_BYTES)) {
 		/* Report the configuration problem without exposing any key bytes. */
@@ -301,15 +256,13 @@ void instant_start(void) {
 		return;
 	}
 
-	/* Convert each validated pair in display order because the first
-	   printed byte is also the hint in the manufacturer header. */
+	/* Convert each validated pair in display order because the first printed byte is also the hint in the manufacturer header. */
 	for (size_t i = 0; i < BLOCK_BYTES && !discovery; ++i) {
 		char pair[] = { text[2 * i], text[2 * i + 1], '\0' };
 		key[i]      = strtoul(pair, NULL, 1 << HEX_BITS);
 	}
 
-	/* Initialize persistent controller storage before starting the host
-	   and install the synchronization callback before events can arrive. */
+	/* Initialize persistent controller storage before starting the host and install the synchronization callback before events can arrive. */
 	ESP_ERROR_CHECK(nvs_flash_init());
 	ESP_ERROR_CHECK(nimble_port_init());
 	ble_hs_cfg.sync_cb = scan;

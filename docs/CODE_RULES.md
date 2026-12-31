@@ -20,3 +20,17 @@ Follow these rules strictly for all code generation, refactoring, and edits.
 • Explain what the function does, why it exists and when to call it. Describe each parameter by name, including units, valid ranges, required initialization, ownership and lifetime where applicable. For shell functions, include positional arguments and shared variables.
 • State what the caller receives, including return values, output buffers, state changes and side effects. Explain relevant failure paths, blocking behavior, timing, concurrency and call order. Describe the algorithm or protocol choices needed to understand the implementation.
 • Keep declaration comments focused on the caller's contract and definition comments focused on how the implementation fulfills it. Both must stand alone. Keep the inline block comments required by section 1 and update all affected comments when behavior changes.
+
+4. Separation of Concerns
+
+• Give each source file one cohesive responsibility. Keep application policy, device protocols and reusable data operations in separate modules when they change independently.
+• Keep shared output coordination limited to lifecycle, input delivery and dispatch. Give each supported output type its own implementation file for its state, timing and hardware operations. Keep switch assignments and colour choices outside device drivers.
+• Define data types and operations in the module that owns their meaning. For example, keep pixel colours and brightness calculations independent of output pins, switch assignments and wire formats.
+• Expose only the declarations callers need through the owning module's header. Keep implementation details private and pass configuration explicitly where it varies between callers.
+
+5. Clang Formatting
+
+• Follow the repository's .clang-format for all C and C++ sources and headers. Run clang-format --style=file -i on changed files and verify with clang-format --style=file --dry-run --Werror.
+• ColumnLimit: 0 removes the line length limit. Keep statements, signatures and calls on one line where the configured style permits. Remove unnecessary manual breaks before formatting because Clang can preserve them.
+• ReflowComments: false preserves comment layout. Write complete sentences without wrapping at an arbitrary width. Use paragraph breaks to separate distinct ideas.
+• Use empty parentheses for functions with no parameters in C23. Keep required callback parameter types and omit names for unused parameters. Use the Clang-Tidy modernize-redundant-void-arg check where supported. Check C sources with rg -n '\(\s*void\s*\)|void\s*\*\s*unused\b' main components -g '*.[ch]' because clang-format only controls layout.

@@ -25,8 +25,7 @@ enum {
 /* Publish both contacts together so display and strip tasks see coherent states. */
 static atomic_uint state = UNKNOWN;
 
-/* Copy the stable two-switch mask into caller-owned writable storage without waiting.
-   Return false before qualification or for a null destination. */
+/* Copy the stable two-switch mask into caller-owned writable storage without waiting. Return false before qualification or for a null destination. */
 bool switches_read(unsigned *mask) {
 	/* Take one snapshot because the sampler may publish concurrently. */
 	unsigned value = atomic_load(&state);
@@ -37,18 +36,15 @@ bool switches_read(unsigned *mask) {
 	return true;
 }
 
-/* Sample both ground-connected switches for the application lifetime.
-   FreeRTOS passes unused as NULL. Abort if pin setup fails because floating
-   inputs could light the strip. Yield between polls and never return. */
-static void sample(void *unused) {
-	(void)unused;
+/* Sample both ground-connected switches for the application lifetime. FreeRTOS passes a NULL context pointer. Abort if pin setup fails because floating inputs could light the strip. Yield between polls and never return. */
+static void sample(void *) {
 	/* Pair each pin with its closure bit so the strip can distinguish colours. */
-	const int pins[INPUTS] = { SWITCH_WHITE_PIN, SWITCH_RED_PIN };
+	const int      pins[INPUTS] = { SWITCH_WHITE_PIN, SWITCH_RED_PIN };
 	const unsigned bits[INPUTS] = { SWITCH_WHITE, SWITCH_RED };
 	/* Keep separate timers so bounce on one pin cannot delay the other. */
 	unsigned candidate[INPUTS] = { UNKNOWN, UNKNOWN };
-	unsigned stable[INPUTS] = { UNKNOWN, UNKNOWN };
-	int64_t since[INPUTS] = { 0 };
+	unsigned stable[INPUTS]    = { UNKNOWN, UNKNOWN };
+	int64_t  since[INPUTS]     = { 0 };
 	for (unsigned i = 0; i < INPUTS; ++i) {
 		/* Hold open contacts high internally so grounding the pin reads low. */
 		ESP_ERROR_CHECK(gpio_set_direction(pins[i], GPIO_MODE_INPUT));
@@ -61,11 +57,11 @@ static void sample(void *unused) {
 		for (unsigned i = 0; i < INPUTS; ++i) {
 			/* Clear the bit for an open contact so only closures select colours. */
 			unsigned next = gpio_get_level(pins[i]) ? 0 : bits[i];
-			int64_t now = esp_timer_get_time();
+			int64_t  now  = esp_timer_get_time();
 			if (next != candidate[i]) {
 				/* Restart timing on every edge to reject contact bounce. */
 				candidate[i] = next;
-				since[i] = now;
+				since[i]     = now;
 			} else if (now - since[i] >= STABLE_US) {
 				/* Accept sustained changes so brief pulses cannot flash the strip. */
 				stable[i] = next;
@@ -81,9 +77,8 @@ static void sample(void *unused) {
 	}
 }
 
-/* Launch the sole GPIO owner once at boot without waiting for readings.
-   Abort if allocation fails because no task could publish contact states. */
-void switches_start(void) {
+/* Launch the sole GPIO owner once at boot without waiting for readings. Abort if allocation fails because no task could publish contact states. */
+void switches_start() {
 	/* Identify the reader in scheduler diagnostics to trace sampling delays. */
 	static const char name[] = "switches";
 	if (xTaskCreate(sample, name, STACK_BYTES, NULL, PRIORITY, NULL) != pdPASS) {

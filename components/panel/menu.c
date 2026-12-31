@@ -54,19 +54,14 @@ enum {
 	BOTTOM_LEFT
 };
 
-/* Place centers 48 pixels from each axis to fit the circular border.
-   Order clockwise from upper left so both pages share the same geometry. */
+/* Place centers 48 pixels from each axis to fit the circular border. Order clockwise from upper left so both pages share the same geometry. */
 static const int centers[BUTTONS][2] = {
 	{ 72, 72 }, { 168, 72 }, { 168, 168 }, { 72, 168 }
 };
 
-/* Test a pixel at offsets x and y from the button center. Use inset in
-   pixels from zero through the corner radius to select the outer shape or
-   inner fill. Return true on or inside the boundary. Measuring distance to
-   the nearest corner center keeps touch targets aligned with painted edges. */
+/* Test a pixel at offsets x and y from the button center. Use inset in pixels from zero through the corner radius to select the outer shape or inner fill. Return true on or inside the boundary. Measuring distance to the nearest corner center keeps touch targets aligned with painted edges. */
 static bool inside(int x, int y, int inset) {
-	/* Measure only the distance beyond the straight edges so the
-	   remaining coordinates describe a circle around each corner. */
+	/* Measure only the distance beyond the straight edges so the remaining coordinates describe a circle around each corner. */
 	int dx     = abs(x) - (HALF_WIDTH - RADIUS);
 	int dy     = abs(y) - (HALF_HEIGHT - RADIUS);
 	int radius = RADIUS - inset;
@@ -81,10 +76,7 @@ static bool inside(int x, int y, int inset) {
 	return dx * dx + dy * dy <= radius * radius;
 }
 
-/* Apply the recorded button in menu after a short tap. The caller must
-   supply a valid button on the lights or RGB page. Interpret its position
-   on that page to change stored light settings or enter the colour menu.
-   Keep timing and contact handling in the caller so each release acts once. */
+/* Apply the recorded button in menu after a short tap. The caller must supply a valid button on the lights or RGB page. Interpret its position on that page to change stored light settings or enter the colour menu. Keep timing and contact handling in the caller so each release acts once. */
 static void activate(menu_t *menu) {
 	/* A second selection of the same colour clears the strip. */
 	if (menu->page == RGB) {
@@ -109,15 +101,9 @@ static void activate(menu_t *menu) {
 	}
 }
 
-/* Advance the persistent menu using now in monotonic milliseconds. Pass
-   a stable event or NULL to check timers alone. Resolve inactivity and holds
-   before release handling so a late release cannot trigger a tap. Record the
-   press target because release coordinates may be absent. Update navigation,
-   timing and stored light settings in place, consuming opening and hold
-   contacts. */
+/* Advance the persistent menu using now in monotonic milliseconds. Pass a stable event or NULL to check timers alone. Resolve inactivity and holds before release handling so a late release cannot trigger a tap. Record the press target because release coordinates may be absent. Update navigation, timing and stored light settings in place, consuming opening and hold contacts. */
 void menu_update(menu_t *menu, const touch_event_t *event, int64_t now) {
-	/* Keep diagnostics open until a fresh press. Consume it here so its
-	   release cannot start a new home gesture or operate a light. */
+	/* Keep diagnostics open until a fresh press. Consume it here so its release cannot start a new home gesture or operate a light. */
 	if (menu->page == DEBUG) {
 		if (event && event->pressed) {
 			menu->page     = HOME;
@@ -178,10 +164,7 @@ void menu_update(menu_t *menu, const touch_event_t *event, int64_t now) {
 	}
 }
 
-/* Calculate the remaining dial fill after updating an open menu at the
-   same monotonic millisecond time now. Return 100 during an armed contact.
-   Otherwise subtract the elapsed fraction of 20 seconds using integer
-   arithmetic so the dial stays visible until the timeout closes the menu. */
+/* Calculate the remaining dial fill after updating an open menu at the same monotonic millisecond time now. Return 100 during an armed contact. Otherwise subtract the elapsed fraction of 20 seconds using integer arithmetic so the dial stays visible until the timeout closes the menu. */
 int menu_percent(const menu_t *menu, int64_t now) {
 	/* Keep the dial full during contact and count down after release. */
 	return menu->armed ? FULL : FULL - (now - menu->activity) * FULL / TIMEOUT_MS;
@@ -201,19 +184,14 @@ static const uint16_t icons[BUTTONS][CELLS] = {
 	  0x6006, 0x300c, 0x300c, 0x1818, 0x0c30, 0x07e0, 0 }
 };
 
-/* Paint the visible menu over the prepared background at pixel row y
-   (0 through 239). Write only the button areas of the 240-word RGB565 row
-   so the dial remains intact. Use the same rounded geometry as hit testing
-   and the stored light state to invert selected controls. Scale the icon
-   bitmaps or draw colour samples without changing menu state. */
+/* Paint the visible menu over the prepared background at pixel row y (0 through 239). Write only the button areas of the 240-word RGB565 row so the dial remains intact. Use the same rounded geometry as hit testing and the stored light state to invert selected controls. Scale the icon bitmaps or draw colour samples without changing menu state. */
 void menu_row(const menu_t *menu, int y, uint16_t *row) {
 	/* RGB565 swatches identify the four choices even when selected. */
 	/* All channels at maximum make the outline visible on black. */
 	const uint16_t white = 0xffff;
 	/* Zero intensity matches the unused screen area. */
 	const uint16_t black = 0;
-	/* Match the clockwise layout with white, orange, blue and red
-	   samples so users can identify each choice without text. */
+	/* Match the clockwise layout with white, orange, blue and red samples so users can identify each choice without text. */
 	/* RGB565 orange matches the warm strip setting. */
 	const uint16_t orange = 0xfd20;
 	/* RGB565 pure red identifies the red strip setting. */
@@ -227,8 +205,7 @@ void menu_row(const menu_t *menu, int y, uint16_t *row) {
 		if (abs(dy) > HALF_HEIGHT) {
 			continue;
 		}
-		/* Align light settings with the button order to highlight the
-		   submenu entry whenever any strip colour is active. */
+		/* Align light settings with the button order to highlight the submenu entry whenever any strip colour is active. */
 		bool active[] = { menu->lights.cargo, menu->lights.colour != STRIP_OFF,
 			              menu->lights.rack, false };
 		bool selected = menu->page == RGB ? menu->lights.colour == i + COLOUR_OFFSET
@@ -241,17 +218,14 @@ void menu_row(const menu_t *menu, int y, uint16_t *row) {
 			/* Invert the fill and icon together to preserve contrast. */
 			uint16_t pixel = selected || !inside(dx, dy, BORDER) ? white : black;
 			if (dx >= -extent && dx < extent && dy >= -extent && dy < extent) {
-				/* Convert panel pixels to bitmap cells for nearest-neighbour scaling.
-				 */
+				/* Convert panel pixels to bitmap cells for nearest-neighbour scaling. */
 				int column = (dx + extent) / SCALE;
 				int line   = (dy + extent) / SCALE;
 				if (menu->page == RGB) {
 					/* Outline the white swatch on a white selected background. */
-					pixel =
-					    selected && i == TOP_LEFT &&
-					            (abs(dx) >= extent - BORDER || abs(dy) >= extent - BORDER)
-					        ? black
-					        : colours[i];
+					pixel = selected && i == TOP_LEFT && (abs(dx) >= extent - BORDER || abs(dy) >= extent - BORDER)
+					            ? black
+					            : colours[i];
 				} else if (icons[i][line] & (1U << (FIRST_BIT - column))) {
 					pixel = selected ? black : white;
 				}

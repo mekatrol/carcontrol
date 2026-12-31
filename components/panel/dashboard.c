@@ -30,8 +30,7 @@ enum {
 	HIGH = 60,
 	/* RGB565 red highlights low charge. */
 	RED = 0xf800,
-	/* RGB565 green uses all 63 green levels and zero red and blue so
-	   charging stands out against the black screen. */
+	/* RGB565 green uses all 63 green levels and zero red and blue so charging stands out against the black screen. */
 	CHARGING_GREEN = 0x07e0,
 	/* RGB565 orange marks the middle charge range. */
 	ORANGE = 0xfda0,
@@ -51,8 +50,7 @@ enum {
 	PITCH = WIDTH + 1,
 };
 
-/* Each column uses its lowest bit for the top pixel so the original
-   five-column digits and units can be enlarged without a font library. */
+/* Each column uses its lowest bit for the top pixel so the original five-column digits and units can be enlarged without a font library. */
 static const uint8_t glyphs[][WIDTH] = {
 	{ 0x3e, 0x51, 0x49, 0x45, 0x3e },
 	{ 0, 0x42, 0x7f, 0x40, 0 },
@@ -87,25 +85,19 @@ static const uint8_t glyphs[][WIDTH] = {
 	{ 63, 64, 64, 64, 63 },
 	{ 1, 1, 127, 1, 1 },
 	{ 127, 9, 25, 41, 70 }, /* R */
-	{ 1, 2, 124, 2, 1 }, /* Y */
+	{ 1, 2, 124, 2, 1 },    /* Y */
 };
 static const char symbols[] = "0123456789.-%AVDBCPIFONGHLESMUTRY";
 
-/* Convert percent in the range 0 through 100 to a whole-degree endpoint
-   in screen. Scale from the first tick rather than zero so charge and time
-   share the same sweep. Preserve the labels and colour when changing the arc. */
+/* Convert percent in the range 0 through 100 to a whole-degree endpoint in screen. Scale from the first tick rather than zero so charge and time share the same sweep. Preserve the labels and colour when changing the arc. */
 void dashboard_set_percent(dashboard_t *screen, int percent) {
 	/* Map the remaining percentage onto the same sweep for both screens. */
 	screen->endpoint = START + percent * (END - START) / FULL;
 }
 
-/* Prepare screen once per frame so the row renderer can reuse the same
-   text and dial settings. Format charge in percent, signed amps in amperes
-   and volts in volts. Clamp and truncate charge for the arc while using the
-   original value for colour thresholds and the decimal label. */
+/* Prepare screen once per frame so the row renderer can reuse the same text and dial settings. Format charge in percent, signed amps in amperes and volts in volts. Clamp and truncate charge for the arc while using the original value for colour thresholds and the decimal label. */
 void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volts) {
-	/* Preserve the original decimal precision and unit suffixes so readings
-	   round independently of the integer capacity indicator. */
+	/* Preserve the original decimal precision and unit suffixes so readings round independently of the integer capacity indicator. */
 	/* Show tenths of a percent to distinguish readings near charge thresholds. */
 	static const char charge_format[] = "%.1f%%";
 	/* Show hundredths of an amp so small charging currents remain visible. */
@@ -116,9 +108,8 @@ void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volt
 	snprintf(screen->labels[1], sizeof(screen->labels[1]), current_format, amps);
 	snprintf(screen->labels[2], sizeof(screen->labels[2]), voltage_format, volts);
 
-	/* Limit the sweep to the dial and truncate percent before scaling
-	   because the original arc accepts integer charge values. */
-	int percent = (int)fminf(FULL, fmaxf(0, charge));
+	/* Limit the sweep to the dial and truncate percent before scaling because the original arc accepts integer charge values. */
+	int percent  = (int)fminf(FULL, fmaxf(0, charge));
 	screen->amps = amps;
 	/* Default to normal labels so a fresh report clears an old warning. */
 	screen->stale        = false;
@@ -128,19 +119,13 @@ void dashboard_prepare(dashboard_t *screen, float charge, float amps, float volt
 	                                                              : RED;
 }
 
-/* Build one complete scan line from the prepared screen and current menu.
-   Pass y from 0 through 239 and a writable row of 240 native RGB565 words.
-   Clear the row and calculate angles only within the dial band to limit work.
-   Overlay either menu controls or scaled text so the caller can transmit
-   each line immediately without storing the entire frame. */
+/* Build one complete scan line from the prepared screen and current menu. Pass y from 0 through 239 and a writable row of 240 native RGB565 words. Clear the row and calculate angles only within the dial band to limit work. Overlay either menu controls or scaled text so the caller can transmit each line immediately without storing the entire frame. */
 void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_t *row) {
-	/* Use the original vertical centers in pixels and enlargement factors
-	   to keep the smaller charge above the current and voltage readings. */
+	/* Use the original vertical centers in pixels and enlargement factors to keep the smaller charge above the current and voltage readings. */
 	static const int centers[] = { 45, 100, 165, 132 };
 	static const int scales[]  = { 3, 4, 4, 2 };
 
-	/* Clear the row and evaluate angles only inside the narrow dial band
-	   to keep the cost of trigonometry low on the microcontroller. */
+	/* Clear the row and evaluate angles only inside the narrow dial band to keep the cost of trigonometry low on the microcontroller. */
 	int dy = y - CENTER;
 	for (int x = 0; x < CENTER * 2; x++) {
 		row[x] = BLACK;
@@ -153,8 +138,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 		if (radius < INNER * INNER || radius > OUTER * OUTER) {
 			continue;
 		}
-		/* Measure clockwise from bottom and wrap negative angles into
-		   the positive sweep so the top of the dial reads 180 degrees. */
+		/* Measure clockwise from bottom and wrap negative angles into the positive sweep so the top of the dial reads 180 degrees. */
 		float angle = atan2f(-dx, dy) * (HALF_TURN / (float)M_PI);
 		if (angle < 0) {
 			angle += FULL_TURN;
@@ -177,9 +161,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 		return;
 	}
 
-	/* Fit a red warning triangle below the voltage and above the dial.
-	   Each row stores the half-width in pixels of the outline and the
-	   central exclamation mark so the icon needs no extra framebuffer. */
+	/* Fit a red warning triangle below the voltage and above the dial. Each row stores the half-width in pixels of the outline and the central exclamation mark so the icon needs no extra framebuffer. */
 	if (menu->page == HOME && screen->stale) {
 		/* Start at pixel 191 to leave space below the voltage digits. */
 		const int top = 191;
@@ -196,8 +178,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 			/* Expand one pixel per side per row to form the triangle. */
 			for (int offset = -line; offset <= line; offset++) {
 				int distance = abs(offset);
-				if (distance > line - stroke || line >= height - stroke ||
-				    (distance < stroke && (line <= bar_end || (line >= dot && line < dot + stroke)))) {
+				if (distance > line - stroke || line >= height - stroke || (distance < stroke && (line <= bar_end || (line >= dot && line < dot + stroke)))) {
 					row[CENTER + offset] = RED;
 				}
 			}
@@ -205,8 +186,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 	}
 
 	/* Share the dashboard font and clipping so diagnostics fit the round dial. */
-	/* Name each status so the text and colour follow the same current
-	   direction, with missing or expired readings taking priority. */
+	/* Name each status so the text and colour follow the same current direction, with missing or expired readings taking priority. */
 	/* Warn that current data is unavailable on the home screen. */
 	static const char disconnected[] = "DISCONNECTED";
 	/* Identify current entering the battery on the home screen. */
@@ -214,24 +194,23 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 	/* Identify current leaving the battery on the home screen. */
 	static const char supplying[] = "SUPPLYING";
 	/* Identify zero current while connected on the home screen. */
-	static const char idle[] = "IDLE";
-	const char *status = disconnected;
-	uint16_t status_ink = RED;
-	/* Only use the signed current while the connection is live so an
-	   expired sample cannot indicate active charging or supply. */
+	static const char idle[]     = "IDLE";
+	const char       *status     = disconnected;
+	uint16_t          status_ink = RED;
+	/* Only use the signed current while the connection is live so an expired sample cannot indicate active charging or supply. */
 	if (!screen->stale) {
 		if (screen->amps > 0) {
-			status = charging;
+			status     = charging;
 			status_ink = CHARGING_GREEN;
 		} else if (screen->amps < 0) {
-			status = supplying;
+			status     = supplying;
 			status_ink = PANEL_BLUE;
 		} else {
-			status = idle;
+			status     = idle;
 			status_ink = WHITE;
 		}
 	}
-	const char *labels[] = { screen->labels[0], screen->labels[1], screen->labels[2], status };
+	const char *labels[]  = { screen->labels[0], screen->labels[1], screen->labels[2], status };
 	const int  *positions = centers;
 	const int  *sizes     = scales;
 	size_t      count     = sizeof(centers) / sizeof(centers[0]);
@@ -240,7 +219,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 	/* Double each glyph to make the input states legible. */
 	static const int debug_scale[] = { 2, 2, 2, 2 };
 	/* Match the published closure bits so both switches can show ON together. */
-	static const unsigned first = 1;
+	static const unsigned first  = 1;
 	static const unsigned second = 2;
 	/* Show pending markers during startup so unknown contacts look distinct. */
 	const char *debug[] = { "DEBUG", "GPIO15 --", "GPIO16 --", "TAP HOME" };
@@ -254,8 +233,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 		sizes     = debug_scale;
 		count     = sizeof(debug_y) / sizeof(debug_y[0]);
 	}
-	/* Center each complete cell string and expand its active bitmap row
-	   directly into the transfer buffer to avoid a full framebuffer. */
+	/* Center each complete cell string and expand its active bitmap row directly into the transfer buffer to avoid a full framebuffer. */
 	for (size_t i = 0; i < count; i++) {
 		int scale  = sizes[i];
 		int offset = y - positions[i] + (HEIGHT + 1) * scale / 2;
@@ -277,8 +255,7 @@ void dashboard_row(const dashboard_t *screen, const menu_t *menu, int y, uint16_
 			if (x < left || column >= width || column % PITCH >= WIDTH) {
 				continue;
 			}
-			/* Skip unsupported characters to keep invalid readings from
-			   indexing outside the bitmap table. */
+			/* Skip unsupported characters to keep invalid readings from indexing outside the bitmap table. */
 			const char *symbol = strchr(symbols, label[column / PITCH]);
 			if (symbol && (glyphs[symbol - symbols][column % PITCH] & (1 << (offset / scale)))) {
 				row[x] = ink;

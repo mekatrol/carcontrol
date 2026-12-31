@@ -1,0 +1,2 @@
+Checks: '-*,modernize-redundant-void-arg'
+WarningsAsErrors: 'modernize-redundant-void-arg'

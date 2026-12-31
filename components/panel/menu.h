@@ -56,17 +56,8 @@ typedef struct {
    Debug stays open until the next press returns home. Navigation preserves the stored light settings. */
 void menu_update(menu_t *menu, const touch_event_t *event, int64_t now);
 
-/* Return the whole percentage of inactivity time remaining for the dial.
-   Call after menu_update with the same monotonic millisecond timestamp now
-   while Lights or RGB is visible, so an expired menu has already returned home.
-   An armed contact keeps the dial at 100 percent. Otherwise the percentage
-   falls from 100 to 1 as the 20-second interval elapses. */
+/* Return the whole percentage of inactivity time remaining for the dial. Call after menu_update with the same monotonic millisecond timestamp now while Lights or RGB is visible, so an expired menu has already returned home. An armed contact keeps the dial at 100 percent. Otherwise the percentage falls from 100 to 1 as the 20-second interval elapses. */
 int menu_percent(const menu_t *menu, int64_t now);
 
-/* Overlay the visible lights or RGB menu on one prepared display row.
-   Pass y as the pixel index from the top (0 through 239) and row as a
-   writable array of 240 RGB565 pixels in native byte order, left to right.
-   Draw the background and countdown arc first because this function writes
-   only the button areas. It uses the stored light settings to invert active
-   buttons and leaves the menu state and surrounding pixels untouched. */
+/* Overlay the visible lights or RGB menu on one prepared display row. Pass y as the pixel index from the top (0 through 239) and row as a writable array of 240 RGB565 pixels in native byte order, left to right. Draw the background and countdown arc first because this function writes only the button areas. It uses the stored light settings to invert active buttons and leaves the menu state and surrounding pixels untouched. */
 void menu_row(const menu_t *menu, int y, uint16_t *row);

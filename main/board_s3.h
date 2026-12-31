@@ -26,6 +26,6 @@ enum {
 	SWITCH_WHITE_PIN = 15,
 	/* GPIO16 senses switch 2 to ground so red has its own input. */
 	SWITCH_RED_PIN = 16,
-	/* GPIO17 sends pixel data through IO board output 1 to the strip. */
+	/* GPIO17 routes the configured signal to IO board output 1. */
 	IO_OUTPUT_1 = 17,
 };

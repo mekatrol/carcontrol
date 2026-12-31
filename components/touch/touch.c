@@ -32,13 +32,9 @@ static SemaphoreHandle_t       ready;
 static gpio_num_t report_pin;
 static debounce_t state;
 
-/* Wake the touch reader from the GPIO interrupt without accessing the bus
-   in interrupt context. The driver passes an unused arg because the board
-   has a single controller. Give the binary semaphore to merge pending reports
-   and request a task switch if a higher priority reader becomes runnable. */
-static void signal_touch(void *arg) {
-	/* Mask the level interrupt until the reader handles the report because
-	   a low pin would otherwise immediately interrupt the CPU again. */
+/* Wake the touch reader from the GPIO interrupt without accessing the bus in interrupt context. The driver passes an unused context pointer because the board has a single controller. Give the binary semaphore to merge pending reports and request a task switch if a higher priority reader becomes runnable. */
+static void signal_touch(void *) {
+	/* Mask the level interrupt until the reader handles the report because a low pin would otherwise immediately interrupt the CPU again. */
 	gpio_intr_disable(report_pin);
 	/* Coalesce interrupts while drawing and leave bus access to the task. */
 	BaseType_t wake = pdFALSE;
@@ -48,11 +44,7 @@ static void signal_touch(void *arg) {
 	}
 }
 
-/* Initialize the single touch controller before the first wait. Pass GPIO
-   numbers for sda (data), scl (clock), reset (active low) and irq (report
-   signal). Configure the bus, wait for reset and boot, then create the wake
-   semaphore before enabling interrupts so the handler always has a target.
-   Setup failures abort startup because subsequent reads require all resources. */
+/* Initialize the single touch controller before the first wait. Pass GPIO numbers for sda (data), scl (clock), reset (active low) and irq (report signal). Configure the bus, wait for reset and boot, then create the wake semaphore before enabling interrupts so the handler always has a target. Setup failures abort startup because subsequent reads require all resources. */
 void touch_start(int sda, int scl, int reset, int irq) {
 	/* Let the driver select a free port for the shared two-wire bus. */
 	i2c_master_bus_config_t bus_config = {
@@ -88,21 +80,14 @@ void touch_start(int sda, int scl, int reset, int irq) {
 		.intr_type    = GPIO_INTR_LOW_LEVEL,
 	};
 	ESP_ERROR_CHECK(gpio_config(&input));
-	/* The controller pulls IRQ low during a report. Arm level wake because
-	   the sleeping CPU cannot service the rising edge until clocks resume.
-	   Use the same level for the reader because wake shares the trigger. */
+	/* The controller pulls IRQ low during a report. Arm level wake because the sleeping CPU cannot service the rising edge until clocks resume. Use the same level for the reader because wake shares the trigger. */
 	ESP_ERROR_CHECK(gpio_wakeup_enable(irq, GPIO_INTR_LOW_LEVEL));
 	ESP_ERROR_CHECK(esp_sleep_enable_gpio_wakeup());
 	ESP_ERROR_CHECK(gpio_install_isr_service(0));
 	ESP_ERROR_CHECK(gpio_isr_handler_add(irq, signal_touch, NULL));
 }
 
-/* Wait for a stable edge on the initialized controller. Use timeout_ms as
-   the frame budget in milliseconds and event as writable output. Sleep on
-   the interrupt while idle and poll during contact to detect silent releases.
-   Ignore failed reads to avoid inventing edges. Return true after writing
-   the level and pixel coordinates, or false with event untouched when the
-   wait expires. A bus transfer already in progress can extend the wait. */
+/* Wait for a stable edge on the initialized controller. Use timeout_ms as the frame budget in milliseconds and event as writable output. Sleep on the interrupt while idle and poll during contact to detect silent releases. Ignore failed reads to avoid inventing edges. Return true after writing the level and pixel coordinates, or false with event untouched when the wait expires. A bus transfer already in progress can extend the wait. */
 bool touch_wait(int timeout_ms, touch_event_t *event) {
 	/* Preserve the deadline across interrupts so a hold cannot stall rotation. */
 	int64_t deadline = esp_timer_get_time() + timeout_ms * US_PER_MS;
@@ -111,23 +96,20 @@ bool touch_wait(int timeout_ms, touch_event_t *event) {
 		if (remaining <= 0) {
 			return false;
 		}
-		/* Sleep until an interrupt when idle. Poll during contact to detect
-		   release even when the controller sends no release interrupt. */
+		/* Sleep until an interrupt when idle. Poll during contact to detect release even when the controller sends no release interrupt. */
 		bool active  = state.candidate || state.pressed;
 		int  wait_ms = remaining / US_PER_MS;
 		if (active && wait_ms > SAMPLE_MS) {
 			wait_ms = SAMPLE_MS;
 		}
-		/* Track whether the handler masked the pin so polling alone does
-		   not interfere with a report arriving during the bus transfer. */
+		/* Track whether the handler masked the pin so polling alone does not interfere with a report arriving during the bus transfer. */
 		bool signalled = xSemaphoreTake(ready, pdMS_TO_TICKS(wait_ms) + 1) == pdTRUE;
 		if (!signalled && !active) {
 			return false;
 		}
 		/* Ignore failed transfers so a bus error cannot fabricate a release. */
 		const uint8_t reg = POINTS;
-		/* Read the count and two big-endian coordinates together so the
-		   position belongs to the same report as the contact level. */
+		/* Read the count and two big-endian coordinates together so the position belongs to the same report as the contact level. */
 		enum {
 			/* First byte counts contacts for the debounce filter. */
 			COUNT,
@@ -143,15 +125,12 @@ bool touch_wait(int timeout_ms, touch_event_t *event) {
 			REPORT_BYTES
 		};
 		uint8_t   report[REPORT_BYTES];
-		esp_err_t result = i2c_master_transmit_receive(device, &reg, sizeof(reg), report,
-		                                               sizeof(report), TIMEOUT_MS);
-		/* Rearm even after a failed read so the next touch can wake us.
-		   A still-low signal queues another read after this transaction. */
+		esp_err_t result = i2c_master_transmit_receive(device, &reg, sizeof(reg), report, sizeof(report), TIMEOUT_MS);
+		/* Rearm even after a failed read so the next touch can wake us. A still-low signal queues another read after this transaction. */
 		if (signalled) {
 			ESP_ERROR_CHECK(gpio_intr_enable(report_pin));
 		}
-		if (result == ESP_OK &&
-		    debounce_edge(&state, report[COUNT] != 0, esp_timer_get_time())) {
+		if (result == ESP_OK && debounce_edge(&state, report[COUNT] != 0, esp_timer_get_time())) {
 			/* Only the low nibble of each high byte contains position bits. */
 			const int mask = 0x0f;
 			/* Shift by one byte to leave room for the low eight bits. */
